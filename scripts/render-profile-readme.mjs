@@ -52,8 +52,8 @@ const PALETTE = {
   orange: "#fdad5d",
   lavender: "#af98e6",
   cyan: "#51c7da",
+  fadedBlue: "#5a6a85",
 };
-
 
 const LANGUAGE_COLORS = {
   TypeScript: "#51c7da",
@@ -73,12 +73,13 @@ const LANGUAGE_COLORS = {
   Other: "#727169",
 };
 
-const FONT_SIZE = 15;
-const CHAR_WIDTH = 8.1;
+// Iosevka Term advances exactly half an em per character.
+const FONT_SIZE = 16;
+const CHAR_WIDTH = FONT_SIZE / 2;
 const LINE_HEIGHT = 21;
-const GUTTER_WIDTH = 64;
-const HORIZONTAL_PADDING = 0;
-const FIRST_BASELINE_Y = FONT_SIZE;
+const GUTTER_WIDTH = 7 * CHAR_WIDTH;
+const HORIZONTAL_PADDING = CHAR_WIDTH;
+const FIRST_BASELINE_Y = FONT_SIZE + 6;
 const BOTTOM_PADDING = 4;
 const ABOUT_TITLE_GAP = 3;
 const ABOUT_TITLE_BLOCKS = [
@@ -156,29 +157,15 @@ function combineBlocks(blocks, gap = 3) {
   );
 }
 
-function tspan(segment) {
-  const attrs = [
-    `fill="${segment.color ?? PALETTE.fg}"`,
-    segment.weight ? `font-weight="${segment.weight}"` : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-
-  return `<tspan ${attrs}>${escapeXml(segment.text)}</tspan>`;
+function tspan({ color = PALETTE.fg, text }) {
+  // White space still advances the pen, but needs no colour of its own.
+  if (text.trim() === "") return text;
+  return `<tspan fill="${color}">${escapeXml(text)}</tspan>`;
 }
 
-function textElement({ x, y, segments, size = FONT_SIZE }) {
-  const safeSegments =
-    typeof segments === "string" ? [{ text: segments, color: PALETTE.fg }] : segments;
-
-  // FONT_SIZE lives in the .mono rule, so it is written out only when a call
-  // genuinely asks for something else. That keeps the attribute off ~1,500
-  // elements.
-  const sizeAttr = size === FONT_SIZE ? "" : ` font-size="${size}"`;
-
-  return `<text class="mono" x="${x}" y="${y}"${sizeAttr}>${safeSegments
-    .map(tspan)
-    .join("")}</text>`;
+function textElement({ x, y, segments, className = "" }) {
+  const attr = className ? ` class="${className}"` : "";
+  return `<text${attr} x="${x}" y="${y}">${segments.map(tspan).join("")}</text>`;
 }
 
 const HEX_COLOR = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i;
@@ -195,48 +182,42 @@ function parseHex(color) {
     : null;
 }
 
-const channelDistance = (a, b) =>
-  Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
-
-/**
- * Run length encodes one row, allowing a cell to join the run in progress when
- * its colour is within `threshold` of that run's colour.
- *
- * Every run costs about 30 bytes of `<tspan>` markup to carry an average of two
- * characters, so run count, not colour count, decides how large the SVG is.
- * Merging greedily along the row beats snapping colours onto a fixed ladder:
- * two cells either side of a ladder boundary never merge however fine the
- * ladder is, while this joins them and bounds the error at `threshold`.
- *
- * Spaces carry no ink, so they always join the current run whatever their
- * colour, which merges the runs on either side of them for free.
- */
+// Each channel has an interval of acceptable values. Keep its intersection
+// across the run so that even a gradual colour change can share one tspan.
+// Keep the first colour wherever possible, moving it only as far as needed.
 function rowToRuns(row, threshold = 0) {
   const runs = [];
-  let anchor = null;
+  let low;
+  let high;
+  let rgb;
 
   for (const cell of row) {
     const last = runs.at(-1);
-
-    if (last && cell.char === " ") {
+    if (last && (cell.char === " " || cell.color === last.color)) {
       last.text += cell.char;
       continue;
     }
 
-    if (last && last.color === cell.color) {
-      last.text += cell.char;
-      continue;
-    }
-
-    const rgb = threshold > 0 ? parseHex(cell.color) : null;
-
-    if (last && anchor && rgb && channelDistance(rgb, anchor) <= threshold) {
+    const next = parseHex(cell.color);
+    if (
+      rgb &&
+      next &&
+      next.every((v, i) => v + threshold >= low[i] && v - threshold <= high[i])
+    ) {
+      for (let i = 0; i < 3; i += 1) {
+        low[i] = Math.max(low[i], next[i] - threshold);
+        high[i] = Math.min(high[i], next[i] + threshold);
+        rgb[i] = Math.max(low[i], Math.min(high[i], rgb[i]));
+      }
+      last.color = "#" + rgb.map((v) => v.toString(16).padStart(2, "0")).join("");
       last.text += cell.char;
       continue;
     }
 
     runs.push({ color: cell.color, text: cell.char });
-    anchor = rgb;
+    rgb = next;
+    low = rgb?.map((v) => v - threshold);
+    high = rgb?.map((v) => v + threshold);
   }
 
   return runs;
@@ -871,10 +852,7 @@ function commandSegments(command) {
 }
 
 function infoBlockRows() {
-  const aboutRows = ABOUT_TITLE_ROWS.map((line) => [
-    { text: line, color: PALETTE.cyan },
-  ]);
-  const infoRows = [
+  return [
     [],
     [{ text: "tobias@uwaterloo", color: PALETTE.mint }],
     [{ text: "----------------", color: PALETTE.comment }],
@@ -916,57 +894,76 @@ function infoBlockRows() {
       { text: "Internships, Feedback, Project Conversations", color: PALETTE.fgBright },
     ],
   ];
-
-  return [...aboutRows, ...infoRows];
 }
+
+const FRAME_MS = 140;
+const SCAN_STEP_MS = 20;
+const SCAN_PHASE_MS = 90;
+const SCAN_MS = (ISLAND_ROWS - 1) * SCAN_STEP_MS + 2 * SCAN_PHASE_MS;
 
 function frameCss(frameCount) {
-  const duration = frameCount * 140;
-  const rules = [
-    `.island-frame{opacity:0;animation-duration:${duration}ms;animation-iteration-count:infinite;animation-timing-function:steps(1,end);}`,
-  ];
-
-  for (let index = 0; index < frameCount; index += 1) {
-    const start = (index / frameCount) * 100;
-    const end = ((index + 1) / frameCount) * 100;
-    const before = Math.max(0, start - 0.001);
-    const after = Math.min(100, end + 0.001);
-
-    rules.push(`.island-frame-${index}{animation-name:island-${index};}`);
-    if (index === 0) {
-      rules.push(
-        `@keyframes island-${index}{0%,${end.toFixed(3)}%{opacity:1}${after.toFixed(3)}%,100%{opacity:0}}`,
-      );
-    } else {
-      rules.push(
-        `@keyframes island-${index}{0%,${before.toFixed(3)}%{opacity:0}${start.toFixed(3)}%,${end.toFixed(3)}%{opacity:1}${after.toFixed(3)}%,100%{opacity:0}}`,
-      );
-    }
+  // Frame zero doubles as the poster and the one-time scan. Each frame
+  // then takes the same single step, offset by its position in the atlas.
+  return `
+@media (prefers-reduced-motion: no-preference) {
+  .island-frame {
+    animation: turn ${frameCount * FRAME_MS}ms step-end var(--delay) infinite;
   }
-
-  return rules.join("\n");
+  @keyframes turn {
+    0% { opacity: 1 }
+    ${100 / frameCount}%, 100% { opacity: 0 }
+  }
+  .trace { animation: trace ${SCAN_PHASE_MS}ms steps(3) var(--delay) backwards }
+  .scan text:last-child {
+    animation: develop ${SCAN_PHASE_MS}ms steps(3, start) calc(var(--delay) + ${SCAN_PHASE_MS}ms) backwards;
+  }
+  @keyframes trace { from { opacity: .42 } to { opacity: 1 } }
+  @keyframes develop { from { opacity: 0 } to { opacity: 1 } }
+}`;
 }
 
-function renderAnimatedIslandFrames(frames, x, firstRowY, lineHeight) {
-  return frames
-    .map((frame, frameIndex) => {
-      const rows = frame
-        .map((runs, rowIndex) =>
-          textElement({
-            x,
-            y: firstRowY + rowIndex * lineHeight,
-            segments: runs.map((run) => ({
-              text: run.text,
-              color: run.color === "transparent" ? "none" : run.color,
-            })),
-            size: FONT_SIZE,
-          }),
-        )
-        .join("\n");
+// The faint first impression follows the planet's own coastlines.
+function scanRow(runs, rowIndex, x, y, row) {
+  const trace = runs
+    .map(({ text }) => text)
+    .join("")
+    .replace(/[i;:r,s]/g, ".")
+    .replace(/[XA253hM]/g, ":")
+    .replace(/[HGS#9B]/g, "+")
+    .replace(/[&@]/g, "*");
+  return `<g class="scan" style="--delay:${rowIndex * SCAN_STEP_MS}ms">
+<text class="trace" x="${x}" y="${y}" opacity="0" fill="${PALETTE.cyan}">${escapeXml(trace)}</text>
+${row}</g>`;
+}
 
-      return `<g class="island-frame island-frame-${frameIndex}">\n${rows}\n</g>`;
-    })
-    .join("\n");
+function renderAnimatedIslandFrames(frames, x, firstRowY) {
+  return frames.map((frame, index) => {
+    const rows = frame.map((runs, rowIndex) => {
+      const y = firstRowY + rowIndex * LINE_HEIGHT;
+      const row = textElement({ x, y, segments: runs });
+      return index === 0 ? scanRow(runs, rowIndex, x, y, row) : row;
+    });
+    const delay = SCAN_MS + index * FRAME_MS;
+    return `<g class="island-frame" opacity="${index === 0 ? 1 : 0}" style="--delay:${delay}ms">
+${rows.join("\n")}
+</g>`;
+  }).join("\n");
+}
+
+// Fixed positions in the terminal grid, clear of the rotating silhouette.
+function renderStars(x, y) {
+  const stars = [
+    [3, 1, "."], [14, 3, "+"], [20, 0, "."], [64, 1, "."], [77, 2, "*"],
+    [7, 5, "."], [74, 4, "+"], [83, 6, "."], [1, 9, "+"], [81, 8, "."],
+    [2, 16, "."], [83, 14, "+"], [81, 20, "."], [5, 23, "*"], [76, 23, "+"],
+    [12, 26, "."], [19, 27, "."], [3, 28, "+"], [24, 28, "."],
+    [66, 27, "*"], [73, 26, "."], [82, 28, "."],
+  ];
+  return stars.map(([col, row, glyph]) => textElement({
+    x: x + col * CHAR_WIDTH,
+    y: y + row * LINE_HEIGHT,
+    segments: [{ text: glyph, color: glyph === "*" ? PALETTE.fgDim : PALETTE.fadedBlue }],
+  })).join("");
 }
 
 function pushLine(elements, lineNumber, y, contentSegments, x) {
@@ -975,7 +972,7 @@ function pushLine(elements, lineNumber, y, contentSegments, x) {
       x,
       y,
       segments: gutterSegments(lineNumber),
-      size: FONT_SIZE,
+      className: "gutter",
     }),
   );
   if (contentSegments && contentSegments.length > 0) {
@@ -984,7 +981,6 @@ function pushLine(elements, lineNumber, y, contentSegments, x) {
         x: x + GUTTER_WIDTH,
         y,
         segments: contentSegments,
-        size: FONT_SIZE,
       }),
     );
   }
@@ -992,8 +988,6 @@ function pushLine(elements, lineNumber, y, contentSegments, x) {
 
 const DISTRIBUTION_BAR_TOTAL_WIDTH = TITLE_COLS;
 const DISTRIBUTION_BAR_CELLS = DISTRIBUTION_BAR_TOTAL_WIDTH - 2;
-const METRIC_BAR_WIDTH = 28;
-const METRIC_BAR_TOTAL_WIDTH = METRIC_BAR_WIDTH + 2;
 
 function percentageSegments(percentage, percentageWidth, color) {
   const digits = percentage.slice(0, -1);
@@ -1071,9 +1065,9 @@ function metricHeadingSegments({
         )
       : [{ text: label, color: gutterColor(lineNumber + 2) }];
   const heading = [
-    { text: marker, color: PALETTE.comment },
+    { text: ` ${marker} `, color: PALETTE.comment },
     ...labelSegments,
-    { text: marker, color: PALETTE.comment },
+    { text: ` ${marker} `, color: PALETTE.comment },
   ];
   const headingWidth = segmentsCharLength(heading);
   const availablePadding = Math.max(0, DISTRIBUTION_BAR_TOTAL_WIDTH - headingWidth);
@@ -1127,7 +1121,6 @@ function metricLines(stats) {
   const totalLanguageBytes = languages.reduce((sum, item) => sum + item.bytes, 0);
   const commitRepos = stats.commitRepos.slice(0, 7);
   const totalCommits = commitRepos.reduce((sum, repo) => sum + repo.count, 0);
-  const maxRepoCommits = Math.max(...commitRepos.map((repo) => repo.count), 1);
   const languagePercentages = languages.map((language) =>
     pct(language.bytes, totalLanguageBytes),
   );
@@ -1142,8 +1135,15 @@ function metricLines(stats) {
     ...commitRepos.map((repo) => String(repo.count).length),
   );
   const metricValueWidth = 1 + percentageWidth + 3 + commitCountWidth;
-  const metricLabelWidth =
-    DISTRIBUTION_BAR_TOTAL_WIDTH - METRIC_BAR_TOTAL_WIDTH - metricValueWidth - 1;
+  // Give the bars any space the longest name leaves unused.
+  const longestName = Math.max(
+    0,
+    ...languages.map(({ name }) => name.length),
+    ...commitRepos.map(({ name }) => name.length),
+  );
+  const available = DISTRIBUTION_BAR_TOTAL_WIDTH - metricValueWidth - 3;
+  const metricLabelWidth = Math.min(available - 28, Math.max(24, longestName + 2));
+  const barWidth = available - metricLabelWidth;
   const updated = new Date().toISOString().slice(0, 10);
 
   lines.push(promptSegments("repos/tobias-livadariu", "main", ["m", "u"]));
@@ -1182,7 +1182,7 @@ function metricLines(stats) {
           language.bytes,
           totalLanguageBytes,
           lineColor,
-          METRIC_BAR_WIDTH,
+          barWidth,
         ),
         ...languageMetricValueSegments(
           percentage,
@@ -1229,9 +1229,9 @@ function metricLines(stats) {
         ...metricLabelSegments(repo, metricLabelWidth, lineColor),
         ...makeValueBarSegments(
           repo.count,
-          maxRepoCommits,
+          totalCommits,
           lineColor,
-          METRIC_BAR_WIDTH,
+          barWidth,
           "@",
         ),
         ...recentCommitMetricValueSegments(
@@ -1287,67 +1287,40 @@ function metricLabelSegments(repo, width, lineColor) {
 function renderProfileStream(elements, frames, stats) {
   const bodyX = HORIZONTAL_PADDING;
   const contentX = bodyX + GUTTER_WIDTH;
-  const artX = contentX;
-
+  const artX = contentX + ((TITLE_COLS - ISLAND_COLS) / 2) * CHAR_WIDTH;
   let lineNumber = 1;
   let y = FIRST_BASELINE_Y;
-  let maxInfoChars = 0;
-  let maxMetricsChars = 0;
+  let columns = TITLE_COLS;
 
-  pushLine(elements, lineNumber, y, promptSegments("repos/tobias-livadariu", "main", ["m", "u"]), bodyX);
-  lineNumber += 1;
-  y += LINE_HEIGHT;
-
-  pushLine(elements, lineNumber, y, commandSegments("tobifetch"), bodyX);
-  lineNumber += 1;
-  y += LINE_HEIGHT;
-
-  const fetchFirstY = y;
-  const info = infoBlockRows();
-  const islandGroups = renderAnimatedIslandFrames(frames, artX, fetchFirstY, LINE_HEIGHT);
-  elements.push(islandGroups);
-
-  for (let row = 0; row < ISLAND_ROWS; row += 1) {
-    const lineY = fetchFirstY + row * LINE_HEIGHT;
-    elements.push(
-      textElement({
-        x: bodyX,
-        y: lineY,
-        segments: gutterSegments(lineNumber),
-        size: FONT_SIZE,
-      }),
-    );
-    lineNumber += 1;
-  }
-  y = fetchFirstY + ISLAND_ROWS * LINE_HEIGHT;
-
-  for (const infoRow of info) {
-    if (infoRow.length > 0) {
-      maxInfoChars = Math.max(maxInfoChars, segmentsCharLength(infoRow));
-    }
-    pushLine(elements, lineNumber, y, infoRow, bodyX);
-    lineNumber += 1;
-    y += LINE_HEIGHT;
-  }
-
-  pushLine(elements, lineNumber, y, [], bodyX);
-  lineNumber += 1;
-  y += LINE_HEIGHT;
-
-  for (const item of metricLines(stats)) {
-    const segments = resolveLine(item, lineNumber);
-    maxMetricsChars = Math.max(maxMetricsChars, segmentsCharLength(segments));
+  function line(segments, height = LINE_HEIGHT) {
+    columns = Math.max(columns, segmentsCharLength(segments));
     pushLine(elements, lineNumber, y, segments, bodyX);
     lineNumber += 1;
-    y += LINE_HEIGHT;
+    y += height;
   }
 
-  const islandSectionWidth = GUTTER_WIDTH + ISLAND_COLS * CHAR_WIDTH;
-  const aboutSectionWidth = GUTTER_WIDTH + maxInfoChars * CHAR_WIDTH;
-  const metricsSectionWidth = GUTTER_WIDTH + maxMetricsChars * CHAR_WIDTH;
-  const contentWidth = Math.max(islandSectionWidth, aboutSectionWidth, metricsSectionWidth);
+  line(promptSegments("repos/tobias-livadariu", "main", ["m", "u"]));
+  line(commandSegments("tobifetch"), LINE_HEIGHT + FONT_SIZE / 2);
+  elements.push(renderStars(contentX, y));
+  elements.push(renderAnimatedIslandFrames(frames, artX, y));
+  for (let row = 0; row < ISLAND_ROWS; row += 1) {
+    line([]);
+  }
 
-  return { endY: y, contentWidth };
+  y += LINE_HEIGHT;
+  for (const text of ABOUT_TITLE_ROWS) {
+    line([{ text, color: PALETTE.cyan }], FONT_SIZE);
+  }
+  for (const segments of infoBlockRows()) {
+    line(segments);
+  }
+
+  line([]);
+  for (const item of metricLines(stats)) {
+    line(resolveLine(item, lineNumber));
+  }
+
+  return { endY: y, contentWidth: GUTTER_WIDTH + columns * CHAR_WIDTH };
 }
 
 async function buildSvg() {
@@ -1370,7 +1343,7 @@ async function buildSvg() {
   font-weight: 400;
   font-style: normal;
 }
-.mono {
+text {
   font-size: ${FONT_SIZE}px;
   font-family: "Iosevka Term Web", "Iosevka Term", ui-monospace, "SFMono-Regular", Menlo, monospace;
   font-variant-ligatures: none;
@@ -1378,6 +1351,7 @@ async function buildSvg() {
   dominant-baseline: alphabetic;
   white-space: pre;
 }
+.gutter tspan:first-child, .gutter tspan:last-child { fill-opacity: .62 }
 svg {
   text-rendering: geometricPrecision;
   shape-rendering: crispEdges;

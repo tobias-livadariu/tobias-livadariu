@@ -41,6 +41,17 @@ The rebuild launches Chrome through `playwright-core`, which ships no browsers o
 its own. It uses your installed Chrome by default; override with
 `PROFILE_ASCII_BROWSER_EXECUTABLE` or `PROFILE_ASCII_BROWSER_CHANNEL`.
 
+## Animation
+
+The first frame is visible by default. In browsers that report
+`prefers-reduced-motion: no-preference`, a cyan sketch of that frame resolves
+into the full-colour rows over 740 ms. The scan runs once. The 50 frames then
+share one stepped animation with their starts spaced 140 ms apart.
+
+Preview the SVG inside an `<img>` as well as on its own. An embedded image
+has its own animation clock and can miss the start of the scan if the browser
+paints it late. The profile text is visible throughout.
+
 ## Keeping the SVG small
 
 The SVG run-length encodes each row into `<tspan>` elements, so its size is
@@ -53,18 +64,14 @@ Two knobs in `ascii-image-profiles.mjs` control this, and they do different jobs
 - **`color.levels`** snaps each channel onto evenly spaced steps. This shrinks
   the *vocabulary* of colours, which is what gzip rewards, since a small set of
   repeated strings compresses far better than a large one.
-- **`color.mergeThreshold`** lets a cell join the run in progress when its colour
-  is within that many units. This shrinks the *number of runs*, which is what
-  raw size tracks. It beats making `levels` finer, because two cells either side
-  of a ladder boundary never merge however fine the ladder is.
+- **`color.mergeThreshold`** bounds the difference between each cell and its
+  run's final colour. With a threshold of 8, red values of 32, 40 and 48 can
+  share a single run at 40. The renderer keeps the first value until it has to
+  move it, and starts a new run when any channel runs out of acceptable values.
+  Spaces need no colour and still occupy their full width.
 
-They must be tuned together: a threshold below one quantisation step
-(255/(levels-1)) does nothing at all, because no two neighbours are ever that
-close after snapping. At `levels: 32` the step is 8.2, which is why the
-threshold is 8.
-
-Current settings hold the largest colour shift to 8/255 with a mean of 2.44, and
-leave every glyph untouched.
+On the current atlas the largest channel difference per visible cell averages
+4.13 and peaks at 8 out of 255. All 108,750 character positions are preserved.
 
 ### Things that were measured and rejected
 
@@ -82,8 +89,8 @@ Do not spend time re-deriving these:
 
 ### The embedded font
 
-The SVG embeds its font so it renders the same everywhere, which makes that font
-a third of what a visitor downloads. The vendored `IosevkaTerm-Regular.ascii.woff2`
+The SVG embeds its font so it renders the same everywhere.
+The vendored `IosevkaTerm-Regular.ascii.woff2`
 is misleading: its cmap is trimmed to 95 codepoints but it still carries all 2809
 of Iosevka's glyph outlines, so 64 KB of every download was glyphs that can never
 be drawn.
@@ -104,7 +111,7 @@ Two things to keep in mind when tuning:
 - **Glyphs must not change.** `levels` only affects colour. If a change alters
   the characters, it changed the render, not just the encoding.
 - **Measure the gzipped size.** GitHub serves the SVG with `content-encoding:
-  gzip`, so transfer size is roughly a sixth of the size on disk.
+  gzip`, so transfer size is roughly an eighth of the size on disk.
 
 ## Commit stats are a rolling window
 
