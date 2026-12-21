@@ -43,12 +43,17 @@ its own. It uses your installed Chrome by default; override with
 
 ## Animation
 
-The default is a still planet and sky. When the browser reports
-`prefers-reduced-motion: no-preference`, the planet starts rotating immediately
-at 140 ms per frame. Over the first fifth of a turn (10 of 50 frames, 1.4 s),
-a curved edge crosses the planet from left to right. Each frame supplies its
-own cyan sketch ahead of the edge. The sketches disappear after the first
-pass, leaving the same rotation running underneath.
+The default is the complete profile with a still planet and sky. When the
+browser reports `prefers-reduced-motion: no-preference`, the planet starts
+rotating immediately at 140 ms per frame. A single sweep reveals the profile
+over the first fifth of a turn (10 of 50 frames, 1.4 s).
+
+The sweep travels down from the top left. Its leading edge reaches a point
+when it has travelled `y + x * tan(14°)`. The text and stars supply the mask
+for a brief tint, keeping the space between characters dark. On the globe,
+a curved mask replaces the moving cyan sketch with the original colours.
+The renderer emits sketch rows only for frames where the sweep can reach
+them. The reveal runs once and the rotation continues underneath.
 
 Stars use the portfolio's seed so their positions stay fixed between renders.
 The renderer samples more points near the planet and checks the distance from
@@ -57,7 +62,19 @@ colour, phase and period between three and seven seconds.
 
 Preview the SVG inside an `<img>` as well as on its own. An embedded image
 has its own animation clock and can miss the start of the reveal if the browser
-paints it late. The profile text is visible throughout.
+paints it late.
+
+## Reserving space in the README
+
+GitHub's Markdown renderer adds `max-width: 100%` and `height: auto` when
+the image has numeric dimensions. That lets the browser reserve the image's
+aspect ratio while it downloads. The renderer uses a width of 1000 to fill
+the profile column and recomputes the height whenever the row count changes.
+The page background shows through until the browser paints the SVG.
+
+To check this locally, use GitHub's rendered image tag (including its inline
+style), delay the image response, and compare the height before and after
+decoding. A bare HTML preview without GitHub's styles will keep a fixed height.
 
 ## Keeping the SVG small
 
