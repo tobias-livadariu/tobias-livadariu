@@ -915,9 +915,13 @@ function frameCss(frameCount, distance) {
   const turns = Array.from({ length: frameCount }, (_, i) => {
     const start = (100 * i) / frameCount;
     const end = (100 * (i + 1)) / frameCount;
-    return `@keyframes f${i}{${start}%{opacity:1}${end}%{opacity:0}}`;
+    return `@keyframes f${i}{${start}%{opacity:1;--rows:inline}${end}%{opacity:0;--rows:none}}`;
   });
+  // Skip the inactive glyphs during paint. Keep the sketch groups on the
+  // timeline so their one-shot reveal can't restart on the next rotation.
   return `
+.island-frame + .island-frame { --rows: none }
+.island-frame > text { display: var(--rows, inline) }
 @media (prefers-reduced-motion: no-preference) {
   .island-frame { animation: var(--frame) ${turnMs}ms step-end infinite }
   ${turns.join("\n  ")}

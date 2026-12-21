@@ -48,6 +48,12 @@ browser reports `prefers-reduced-motion: no-preference`, the planet starts
 rotating immediately at 140 ms per frame. A single sweep reveals the profile
 over the first fifth of a turn (10 of 50 frames, 1.4 s).
 
+The sweep moves continuously between planet frames. Each frame sets
+`--rows` alongside its opacity so the browser can skip the text in the
+other 49 frames during paint. Keep the frame groups together and apply
+`display: none` only to their direct text children. Hiding an entire group
+can restart its sketch animation when the planet comes back around.
+
 The sweep travels down from the top left. Its leading edge reaches a point
 when it has travelled `y + x * tan(14°)`. The text and stars supply the mask
 for a brief tint, keeping the space between characters dark. On the globe,
