@@ -1430,11 +1430,11 @@ function renderProfileStream(elements, frames, stats) {
   let y = FIRST_BASELINE_Y;
   let columns = TITLE_COLS;
 
-  function line(segments, height = LINE_HEIGHT) {
+  function line(segments) {
     columns = Math.max(columns, segmentsCharLength(segments));
     pushLine(elements, lineNumber, y, segments, bodyX);
     lineNumber += 1;
-    y += height;
+    y += LINE_HEIGHT;
   }
 
   line(promptSegments("repos/tobias-livadariu", "main", ["m", "u"]));
@@ -1446,7 +1446,7 @@ function renderProfileStream(elements, frames, stats) {
   }
 
   for (const text of ABOUT_TITLE_ROWS) {
-    line([{ text, color: PALETTE.cyan }], FONT_SIZE);
+    line([{ text, color: PALETTE.cyan }]);
   }
   for (const segments of infoBlockRows()) {
     line(segments);
