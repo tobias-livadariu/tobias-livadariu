@@ -52,8 +52,8 @@ const PALETTE = {
   orange: "#fdad5d",
   lavender: "#af98e6",
   cyan: "#51c7da",
+  fadedBlue: "#5a6a85",
 };
-
 
 const LANGUAGE_COLORS = {
   TypeScript: "#51c7da",
@@ -73,12 +73,13 @@ const LANGUAGE_COLORS = {
   Other: "#727169",
 };
 
-const FONT_SIZE = 15;
-const CHAR_WIDTH = 8.1;
+// Iosevka Term advances exactly half an em per character.
+const FONT_SIZE = 16;
+const CHAR_WIDTH = FONT_SIZE / 2;
 const LINE_HEIGHT = 21;
-const GUTTER_WIDTH = 64;
-const HORIZONTAL_PADDING = 0;
-const FIRST_BASELINE_Y = FONT_SIZE;
+const GUTTER_WIDTH = 7 * CHAR_WIDTH;
+const HORIZONTAL_PADDING = CHAR_WIDTH;
+const FIRST_BASELINE_Y = FONT_SIZE + 6;
 const BOTTOM_PADDING = 4;
 const ABOUT_TITLE_GAP = 3;
 const ABOUT_TITLE_BLOCKS = [
@@ -156,29 +157,15 @@ function combineBlocks(blocks, gap = 3) {
   );
 }
 
-function tspan(segment) {
-  const attrs = [
-    `fill="${segment.color ?? PALETTE.fg}"`,
-    segment.weight ? `font-weight="${segment.weight}"` : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-
-  return `<tspan ${attrs}>${escapeXml(segment.text)}</tspan>`;
+function tspan({ color = PALETTE.fg, text }) {
+  // White space still advances the pen, but needs no colour of its own.
+  if (text.trim() === "") return text;
+  return `<tspan fill="${color}">${escapeXml(text)}</tspan>`;
 }
 
-function textElement({ x, y, segments, size = FONT_SIZE }) {
-  const safeSegments =
-    typeof segments === "string" ? [{ text: segments, color: PALETTE.fg }] : segments;
-
-  // FONT_SIZE lives in the .mono rule, so it is written out only when a call
-  // genuinely asks for something else. That keeps the attribute off ~1,500
-  // elements.
-  const sizeAttr = size === FONT_SIZE ? "" : ` font-size="${size}"`;
-
-  return `<text class="mono" x="${x}" y="${y}"${sizeAttr}>${safeSegments
-    .map(tspan)
-    .join("")}</text>`;
+function textElement({ x, y, segments, className = "" }) {
+  const attr = className ? ` class="${className}"` : "";
+  return `<text${attr} x="${x}" y="${y}">${segments.map(tspan).join("")}</text>`;
 }
 
 const HEX_COLOR = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i;
@@ -195,48 +182,42 @@ function parseHex(color) {
     : null;
 }
 
-const channelDistance = (a, b) =>
-  Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
-
-/**
- * Run length encodes one row, allowing a cell to join the run in progress when
- * its colour is within `threshold` of that run's colour.
- *
- * Every run costs about 30 bytes of `<tspan>` markup to carry an average of two
- * characters, so run count, not colour count, decides how large the SVG is.
- * Merging greedily along the row beats snapping colours onto a fixed ladder:
- * two cells either side of a ladder boundary never merge however fine the
- * ladder is, while this joins them and bounds the error at `threshold`.
- *
- * Spaces carry no ink, so they always join the current run whatever their
- * colour, which merges the runs on either side of them for free.
- */
+// Each channel has an interval of acceptable values. Keep its intersection
+// across the run so that even a gradual colour change can share one tspan.
+// Keep the first colour wherever possible, moving it only as far as needed.
 function rowToRuns(row, threshold = 0) {
   const runs = [];
-  let anchor = null;
+  let low;
+  let high;
+  let rgb;
 
   for (const cell of row) {
     const last = runs.at(-1);
-
-    if (last && cell.char === " ") {
+    if (last && (cell.char === " " || cell.color === last.color)) {
       last.text += cell.char;
       continue;
     }
 
-    if (last && last.color === cell.color) {
-      last.text += cell.char;
-      continue;
-    }
-
-    const rgb = threshold > 0 ? parseHex(cell.color) : null;
-
-    if (last && anchor && rgb && channelDistance(rgb, anchor) <= threshold) {
+    const next = parseHex(cell.color);
+    if (
+      rgb &&
+      next &&
+      next.every((v, i) => v + threshold >= low[i] && v - threshold <= high[i])
+    ) {
+      for (let i = 0; i < 3; i += 1) {
+        low[i] = Math.max(low[i], next[i] - threshold);
+        high[i] = Math.min(high[i], next[i] + threshold);
+        rgb[i] = Math.max(low[i], Math.min(high[i], rgb[i]));
+      }
+      last.color = "#" + rgb.map((v) => v.toString(16).padStart(2, "0")).join("");
       last.text += cell.char;
       continue;
     }
 
     runs.push({ color: cell.color, text: cell.char });
-    anchor = rgb;
+    rgb = next;
+    low = rgb?.map((v) => v - threshold);
+    high = rgb?.map((v) => v + threshold);
   }
 
   return runs;
@@ -871,10 +852,7 @@ function commandSegments(command) {
 }
 
 function infoBlockRows() {
-  const aboutRows = ABOUT_TITLE_ROWS.map((line) => [
-    { text: line, color: PALETTE.cyan },
-  ]);
-  const infoRows = [
+  return [
     [],
     [{ text: "tobias@uwaterloo", color: PALETTE.mint }],
     [{ text: "----------------", color: PALETTE.comment }],
@@ -916,57 +894,214 @@ function infoBlockRows() {
       { text: "Internships, Feedback, Project Conversations", color: PALETTE.fgBright },
     ],
   ];
-
-  return [...aboutRows, ...infoRows];
 }
 
-function frameCss(frameCount) {
-  const duration = frameCount * 140;
-  const rules = [
-    `.island-frame{opacity:0;animation-duration:${duration}ms;animation-iteration-count:infinite;animation-timing-function:steps(1,end);}`,
-  ];
+const FRAME_MS = 140;
+const REVEAL_TURNS = 1 / 5;
+const SWEEP_ANGLE = 14;
+const SWEEP_SLOPE = Math.tan(SWEEP_ANGLE * Math.PI / 180);
+const FADE_DEPTH = 4 * LINE_HEIGHT;
+const SWEEP_TAIL = 10 * LINE_HEIGHT;
+const SKETCH_DEPTH = SWEEP_TAIL + 2 * LINE_HEIGHT;
+const STAR_COUNT = 29;
+const STAR_CLEARANCE = 28;
+const STAR_GLYPHS = "......++**";
 
-  for (let index = 0; index < frameCount; index += 1) {
-    const start = (index / frameCount) * 100;
-    const end = ((index + 1) / frameCount) * 100;
-    const before = Math.max(0, start - 0.001);
-    const after = Math.min(100, end + 0.001);
+function frameCss(frameCount, distance) {
+  const turnMs = frameCount * FRAME_MS;
+  const revealMs = turnMs * REVEAL_TURNS;
+  // Give adjacent frames the same boundary on a common clock. With separate
+  // delays, browser rounding can leave two frames visible at the handoff.
+  const turns = Array.from({ length: frameCount }, (_, i) => {
+    const start = (100 * i) / frameCount;
+    const end = (100 * (i + 1)) / frameCount;
+    return `@keyframes f${i}{${start}%{opacity:1;--rows:inline}${end}%{opacity:0;--rows:none}}`;
+  });
+  // Skip the inactive glyphs during paint. Keep the sketch groups on the
+  // timeline so their one-shot reveal can't restart on the next rotation.
+  return `
+.island-frame + .island-frame { --rows: none }
+.island-frame > text { display: var(--rows, inline) }
+@media (prefers-reduced-motion: no-preference) {
+  .island-frame { animation: var(--frame) ${turnMs}ms step-end infinite }
+  ${turns.join("\n  ")}
+  .intro { animation: reveal ${revealMs}ms step-end }
+  .sweep { animation: cross ${revealMs}ms linear }
+  @keyframes cross {
+    from { transform: translateY(0) }
+    to { transform: translateY(${distance}px) }
+  }
+  @keyframes reveal { from { opacity: 1 } to { opacity: 0 } }
 
-    rules.push(`.island-frame-${index}{animation-name:island-${index};}`);
-    if (index === 0) {
-      rules.push(
-        `@keyframes island-${index}{0%,${end.toFixed(3)}%{opacity:1}${after.toFixed(3)}%,100%{opacity:0}}`,
-      );
-    } else {
-      rules.push(
-        `@keyframes island-${index}{0%,${before.toFixed(3)}%{opacity:0}${start.toFixed(3)}%,${end.toFixed(3)}%{opacity:1}${after.toFixed(3)}%,100%{opacity:0}}`,
-      );
-    }
+  .star { animation: twinkle var(--period) steps(6) var(--delay) infinite }
+  @keyframes twinkle {
+    0%, 100% { opacity: .8; fill: ${PALETTE.fadedBlue} }
+    28% { opacity: 1; fill: var(--light) }
+    58% { opacity: .85; fill: ${PALETTE.fadedBlue} }
+    81% { opacity: 0 }
+  }
+}`;
+}
+
+function rowText(runs) {
+  return runs.map(({ text }) => text).join("");
+}
+
+// The front crosses a point when its travel reaches y + x * SWEEP_SLOPE.
+// Tint only the ink. The background stays the same colour throughout.
+function renderSweep(width, height, distance, artX) {
+  const radius = ISLAND_COLS * CHAR_WIDTH / 2;
+  // Bow the back edge down over the centre of the globe. The pale glyphs
+  // give way to the original colours first on the side nearest the viewer.
+  const arcRadius = (radius ** 2 + FADE_DEPTH ** 2) / (2 * FADE_DEPTH);
+  const arcY = FADE_DEPTH - SWEEP_TAIL - arcRadius;
+  return `<defs>
+  <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="-${FADE_DEPTH}" x2="0" y2="0">
+    <stop stop-color="${PALETTE.bg}" stop-opacity="0"/>
+    <stop offset="1" stop-color="${PALETTE.bg}"/>
+  </linearGradient>
+  <linearGradient id="band" x1="0" y1="0" x2="0" y2="1">
+    <stop stop-color="white" stop-opacity="0"/>
+    <stop offset=".54" stop-color="white" stop-opacity=".64"/>
+    <stop offset="1" stop-color="white" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="tint" x1="0" y1="0" x2="1" y2=".6" spreadMethod="reflect">
+    <stop stop-color="${PALETTE.mint}"/>
+    <stop offset=".35" stop-color="${PALETTE.cyan}"/>
+    <stop offset=".6" stop-color="${PALETTE.lavender}"/>
+    <stop offset=".9" stop-color="${PALETTE.fgBright}"/>
+  </linearGradient>
+  <radialGradient id="rim" gradientUnits="userSpaceOnUse" cx="${artX + radius}" cy="${arcY}" r="${arcRadius}">
+    <stop offset=".95" stop-color="white" stop-opacity="0"/>
+    <stop offset="1" stop-color="white"/>
+  </radialGradient>
+  <mask id="arc" maskUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}">
+    <g transform="skewY(-${SWEEP_ANGLE})">
+      <rect class="sweep" y="-${SKETCH_DEPTH}" width="${width}" height="${SKETCH_DEPTH}" fill="url(#rim)"/>
+    </g>
+  </mask>
+  <mask id="ink" mask-type="alpha"><use href="#terminal"/></mask>
+  <mask id="shine" maskUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}">
+    <g transform="skewY(-${SWEEP_ANGLE})">
+      <rect class="sweep" y="-${SWEEP_TAIL}" width="${width}" height="${SWEEP_TAIL}" fill="url(#band)"/>
+    </g>
+  </mask>
+</defs>
+<g class="intro" opacity="0">
+  <g mask="url(#ink)" style="mix-blend-mode:screen">
+    <rect width="${width}" height="${height}" fill="url(#tint)" mask="url(#shine)"/>
+  </g>
+  <g transform="skewY(-${SWEEP_ANGLE})">
+    <rect class="sweep" y="-${FADE_DEPTH}" width="${width}" height="${distance + FADE_DEPTH}" fill="url(#shade)"/>
+  </g>
+</g>`;
+}
+
+// The mask moves continuously while the globe rotates in steps. Only
+// include rows the band can reach during this frame's 140 ms on screen.
+function renderSketch(frame, travel, x, firstRowY) {
+  const cover = [];
+  const rows = [];
+  for (const [row, runs] of frame.entries()) {
+    const y = firstRowY + row * LINE_HEIGHT;
+    const line = rowText(runs);
+    const left = line.search(/\S/);
+    if (left === -1) continue;
+    const sx = x + left * CHAR_WIDTH;
+    const glyphs = line.trim();
+    const width = glyphs.length * CHAR_WIDTH;
+    if (y - FONT_SIZE + sx * SWEEP_SLOPE > travel.end) continue;
+    if (y + LINE_HEIGHT + (sx + width) * SWEEP_SLOPE < travel.start - SKETCH_DEPTH) continue;
+
+    const trace = glyphs
+      .replace(/[i;:r,s]/g, ".")
+      .replace(/[XA253hM]/g, ":")
+      .replace(/[HGS#9B]/g, "+")
+      .replace(/[&@]/g, "*");
+    cover.push(`M${sx} ${y - FONT_SIZE}h${width}v${LINE_HEIGHT}H${sx}Z`);
+    rows.push(`<text x="${sx}" y="${y}">${escapeXml(trace)}</text>`);
   }
 
-  return rules.join("\n");
+  if (!rows.length) return "";
+  return `<g class="intro sketch" opacity="0" fill="${PALETTE.cyan}" mask="url(#arc)">
+<path fill="${PALETTE.bg}" d="${cover.join("")}"/>
+${rows.join("\n")}
+</g>`;
 }
 
-function renderAnimatedIslandFrames(frames, x, firstRowY, lineHeight) {
-  return frames
-    .map((frame, frameIndex) => {
-      const rows = frame
-        .map((runs, rowIndex) =>
-          textElement({
-            x,
-            y: firstRowY + rowIndex * lineHeight,
-            segments: runs.map((run) => ({
-              text: run.text,
-              color: run.color === "transparent" ? "none" : run.color,
-            })),
-            size: FONT_SIZE,
-          }),
-        )
-        .join("\n");
+function renderAnimatedIslandFrames(frames, x, firstRowY, distance) {
+  const revealFrames = frames.length * REVEAL_TURNS;
+  const advance = distance / revealFrames;
+  return frames.map((frame, index) => {
+    const rows = frame.map((segments, row) =>
+      textElement({ x, y: firstRowY + row * LINE_HEIGHT, segments }),
+    );
+    if (index < revealFrames) {
+      const travel = { start: index * advance, end: (index + 1) * advance };
+      rows.push(renderSketch(frame, travel, x, firstRowY));
+    }
+    return `<g class="island-frame" opacity="${index === 0 ? 1 : 0}" style="--frame:f${index}">
+${rows.join("\n")}
+</g>`;
+  }).join("\n");
+}
 
-      return `<g class="island-frame island-frame-${frameIndex}">\n${rows}\n</g>`;
-    })
-    .join("\n");
+// Reserve the widest silhouette seen at each latitude over a full turn.
+function islandEdges(frames) {
+  return Array.from({ length: ISLAND_ROWS }, (_, row) => {
+    const lines = frames.map((frame) => rowText(frame[row])).filter((line) => line.trim());
+    return {
+      left: Math.min(...lines.map((line) => line.search(/\S/))),
+      right: Math.max(...lines.map((line) => line.trimEnd().length - 1)),
+    };
+  });
+}
+
+function renderStars(frames, x, y) {
+  // The portfolio's star seed keeps the sky stable across daily renders.
+  let seed = 48017;
+  function random() {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  }
+
+  const edges = islandEdges(frames);
+  const stars = [];
+  const radius = ISLAND_COLS * CHAR_WIDTH / 2;
+  for (let attempt = 0; stars.length < STAR_COUNT && attempt < 1000; attempt++) {
+    // Sample an angle first, then bias distance towards the limb. Work in
+    // pixels so the tall terminal cells don't turn the ring into an ellipse.
+    const angle = random() * 2 * Math.PI;
+    const distance = radius + STAR_CLEARANCE + 100 * random() ** 2;
+    const col = Math.round(distance * Math.cos(angle) / CHAR_WIDTH + (TITLE_COLS - 1) / 2);
+    const row = Math.round(distance * Math.sin(angle) / LINE_HEIGHT + (ISLAND_ROWS - 1) / 2);
+    if (col < 1 || col >= TITLE_COLS - 1 || row < -1 || row >= ISLAND_ROWS) continue;
+    // Allow one star to spill into the empty space after the command.
+    if (row === -1 && (col < 20 || stars.some((s) => s.y < y))) continue;
+
+    const islandCol = col - (TITLE_COLS - ISLAND_COLS) / 2;
+    const nearPlanet = edges.some(({ left, right }, i) => {
+      const dx = Math.max(0, left - islandCol, islandCol - right) * CHAR_WIDTH;
+      return Math.hypot(dx, (i - row) * LINE_HEIGHT) < STAR_CLEARANCE;
+    });
+    if (nearPlanet) continue;
+
+    const sx = x + col * CHAR_WIDTH;
+    const sy = y + row * LINE_HEIGHT;
+    if (stars.some((s) => Math.hypot(s.x - sx, s.y - sy) < STAR_CLEARANCE)) continue;
+    stars.push({ x: sx, y: sy });
+  }
+
+  const lights = [PALETTE.fgBright, PALETTE.lavender, PALETTE.cyan, PALETTE.mint];
+  return stars.map(({ x, y }) => {
+    const glyph = STAR_GLYPHS[Math.floor(random() * STAR_GLYPHS.length)];
+    const light = lights[Math.floor(random() * lights.length)];
+    const period = Math.round(3000 + random() * 4000);
+    const delay = -Math.round(random() * period);
+    const fill = glyph === "*" ? PALETTE.fgDim : PALETTE.fadedBlue;
+    const style = `--light:${light};--period:${period}ms;--delay:${delay}ms`;
+    return `<text class="star" x="${x}" y="${y}" fill="${fill}" style="${style}">${glyph}</text>`;
+  }).join("\n");
 }
 
 function pushLine(elements, lineNumber, y, contentSegments, x) {
@@ -975,7 +1110,7 @@ function pushLine(elements, lineNumber, y, contentSegments, x) {
       x,
       y,
       segments: gutterSegments(lineNumber),
-      size: FONT_SIZE,
+      className: "gutter",
     }),
   );
   if (contentSegments && contentSegments.length > 0) {
@@ -984,7 +1119,6 @@ function pushLine(elements, lineNumber, y, contentSegments, x) {
         x: x + GUTTER_WIDTH,
         y,
         segments: contentSegments,
-        size: FONT_SIZE,
       }),
     );
   }
@@ -992,8 +1126,6 @@ function pushLine(elements, lineNumber, y, contentSegments, x) {
 
 const DISTRIBUTION_BAR_TOTAL_WIDTH = TITLE_COLS;
 const DISTRIBUTION_BAR_CELLS = DISTRIBUTION_BAR_TOTAL_WIDTH - 2;
-const METRIC_BAR_WIDTH = 28;
-const METRIC_BAR_TOTAL_WIDTH = METRIC_BAR_WIDTH + 2;
 
 function percentageSegments(percentage, percentageWidth, color) {
   const digits = percentage.slice(0, -1);
@@ -1071,9 +1203,9 @@ function metricHeadingSegments({
         )
       : [{ text: label, color: gutterColor(lineNumber + 2) }];
   const heading = [
-    { text: marker, color: PALETTE.comment },
+    { text: ` ${marker} `, color: PALETTE.comment },
     ...labelSegments,
-    { text: marker, color: PALETTE.comment },
+    { text: ` ${marker} `, color: PALETTE.comment },
   ];
   const headingWidth = segmentsCharLength(heading);
   const availablePadding = Math.max(0, DISTRIBUTION_BAR_TOTAL_WIDTH - headingWidth);
@@ -1127,7 +1259,6 @@ function metricLines(stats) {
   const totalLanguageBytes = languages.reduce((sum, item) => sum + item.bytes, 0);
   const commitRepos = stats.commitRepos.slice(0, 7);
   const totalCommits = commitRepos.reduce((sum, repo) => sum + repo.count, 0);
-  const maxRepoCommits = Math.max(...commitRepos.map((repo) => repo.count), 1);
   const languagePercentages = languages.map((language) =>
     pct(language.bytes, totalLanguageBytes),
   );
@@ -1142,8 +1273,15 @@ function metricLines(stats) {
     ...commitRepos.map((repo) => String(repo.count).length),
   );
   const metricValueWidth = 1 + percentageWidth + 3 + commitCountWidth;
-  const metricLabelWidth =
-    DISTRIBUTION_BAR_TOTAL_WIDTH - METRIC_BAR_TOTAL_WIDTH - metricValueWidth - 1;
+  // Give the bars any space the longest name leaves unused.
+  const longestName = Math.max(
+    0,
+    ...languages.map(({ name }) => name.length),
+    ...commitRepos.map(({ name }) => name.length),
+  );
+  const available = DISTRIBUTION_BAR_TOTAL_WIDTH - metricValueWidth - 3;
+  const metricLabelWidth = Math.min(available - 28, Math.max(24, longestName + 2));
+  const barWidth = available - metricLabelWidth;
   const updated = new Date().toISOString().slice(0, 10);
 
   lines.push(promptSegments("repos/tobias-livadariu", "main", ["m", "u"]));
@@ -1182,7 +1320,7 @@ function metricLines(stats) {
           language.bytes,
           totalLanguageBytes,
           lineColor,
-          METRIC_BAR_WIDTH,
+          barWidth,
         ),
         ...languageMetricValueSegments(
           percentage,
@@ -1229,9 +1367,9 @@ function metricLines(stats) {
         ...metricLabelSegments(repo, metricLabelWidth, lineColor),
         ...makeValueBarSegments(
           repo.count,
-          maxRepoCommits,
+          totalCommits,
           lineColor,
-          METRIC_BAR_WIDTH,
+          barWidth,
           "@",
         ),
         ...recentCommitMetricValueSegments(
@@ -1287,67 +1425,39 @@ function metricLabelSegments(repo, width, lineColor) {
 function renderProfileStream(elements, frames, stats) {
   const bodyX = HORIZONTAL_PADDING;
   const contentX = bodyX + GUTTER_WIDTH;
-  const artX = contentX;
-
+  const artX = contentX + ((TITLE_COLS - ISLAND_COLS) / 2) * CHAR_WIDTH;
   let lineNumber = 1;
   let y = FIRST_BASELINE_Y;
-  let maxInfoChars = 0;
-  let maxMetricsChars = 0;
+  let columns = TITLE_COLS;
 
-  pushLine(elements, lineNumber, y, promptSegments("repos/tobias-livadariu", "main", ["m", "u"]), bodyX);
-  lineNumber += 1;
-  y += LINE_HEIGHT;
-
-  pushLine(elements, lineNumber, y, commandSegments("tobifetch"), bodyX);
-  lineNumber += 1;
-  y += LINE_HEIGHT;
-
-  const fetchFirstY = y;
-  const info = infoBlockRows();
-  const islandGroups = renderAnimatedIslandFrames(frames, artX, fetchFirstY, LINE_HEIGHT);
-  elements.push(islandGroups);
-
-  for (let row = 0; row < ISLAND_ROWS; row += 1) {
-    const lineY = fetchFirstY + row * LINE_HEIGHT;
-    elements.push(
-      textElement({
-        x: bodyX,
-        y: lineY,
-        segments: gutterSegments(lineNumber),
-        size: FONT_SIZE,
-      }),
-    );
-    lineNumber += 1;
-  }
-  y = fetchFirstY + ISLAND_ROWS * LINE_HEIGHT;
-
-  for (const infoRow of info) {
-    if (infoRow.length > 0) {
-      maxInfoChars = Math.max(maxInfoChars, segmentsCharLength(infoRow));
-    }
-    pushLine(elements, lineNumber, y, infoRow, bodyX);
-    lineNumber += 1;
-    y += LINE_HEIGHT;
-  }
-
-  pushLine(elements, lineNumber, y, [], bodyX);
-  lineNumber += 1;
-  y += LINE_HEIGHT;
-
-  for (const item of metricLines(stats)) {
-    const segments = resolveLine(item, lineNumber);
-    maxMetricsChars = Math.max(maxMetricsChars, segmentsCharLength(segments));
+  function line(segments) {
+    columns = Math.max(columns, segmentsCharLength(segments));
     pushLine(elements, lineNumber, y, segments, bodyX);
     lineNumber += 1;
     y += LINE_HEIGHT;
   }
 
-  const islandSectionWidth = GUTTER_WIDTH + ISLAND_COLS * CHAR_WIDTH;
-  const aboutSectionWidth = GUTTER_WIDTH + maxInfoChars * CHAR_WIDTH;
-  const metricsSectionWidth = GUTTER_WIDTH + maxMetricsChars * CHAR_WIDTH;
-  const contentWidth = Math.max(islandSectionWidth, aboutSectionWidth, metricsSectionWidth);
+  line(promptSegments("repos/tobias-livadariu", "main", ["m", "u"]));
+  line(commandSegments("tobifetch"));
+  elements.push(renderStars(frames, contentX, y));
+  const artY = y;
+  for (let row = 0; row < ISLAND_ROWS; row += 1) {
+    line([]);
+  }
 
-  return { endY: y, contentWidth };
+  for (const text of ABOUT_TITLE_ROWS) {
+    line([{ text, color: PALETTE.cyan }]);
+  }
+  for (const segments of infoBlockRows()) {
+    line(segments);
+  }
+
+  line([]);
+  for (const item of metricLines(stats)) {
+    line(resolveLine(item, lineNumber));
+  }
+
+  return { artX, artY, endY: y, contentWidth: GUTTER_WIDTH + columns * CHAR_WIDTH };
 }
 
 async function buildSvg() {
@@ -1359,10 +1469,11 @@ async function buildSvg() {
   const fontBase64 = fontData.toString("base64");
   const elements = [];
 
-  const { endY, contentWidth } = renderProfileStream(elements, frames, stats);
+  const { artX, artY, endY, contentWidth } = renderProfileStream(elements, frames, stats);
 
   const svgWidth = Math.ceil(HORIZONTAL_PADDING + contentWidth + HORIZONTAL_PADDING);
   const height = Math.ceil(endY - LINE_HEIGHT + FONT_SIZE + BOTTOM_PADDING);
+  const distance = Math.ceil(height + svgWidth * SWEEP_SLOPE + SWEEP_TAIL);
   const css = `
 @font-face {
   font-family: "Iosevka Term Web";
@@ -1370,7 +1481,7 @@ async function buildSvg() {
   font-weight: 400;
   font-style: normal;
 }
-.mono {
+text {
   font-size: ${FONT_SIZE}px;
   font-family: "Iosevka Term Web", "Iosevka Term", ui-monospace, "SFMono-Regular", Menlo, monospace;
   font-variant-ligatures: none;
@@ -1378,36 +1489,44 @@ async function buildSvg() {
   dominant-baseline: alphabetic;
   white-space: pre;
 }
+.gutter tspan:first-child, .gutter tspan:last-child { fill-opacity: .62 }
 svg {
   text-rendering: geometricPrecision;
   shape-rendering: crispEdges;
 }
-${frameCss(frames.length)}
+${frameCss(frames.length, distance)}
 `;
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 ${svgWidth} ${height}" width="${svgWidth}" height="${height}">
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 ${svgWidth} ${height}" width="${svgWidth}" height="${height}">
 <title id="title">Tobias Livadariu terminal profile</title>
 <desc id="desc">ASCII terminal profile with animated island art, tobifetch details, language distribution, and public commit distribution over the last ${COMMIT_WINDOW_DAYS} days.</desc>
 <style>${css}</style>
 <rect width="100%" height="100%" fill="${PALETTE.bg}" />
-${elements.join("")}
+${renderAnimatedIslandFrames(frames, artX, artY, distance)}
+<g id="terminal">${elements.join("")}</g>
+${renderSweep(svgWidth, height, distance, artX)}
 </svg>
 `;
+  return { svg, width: svgWidth, height };
 }
 
 async function main() {
-  const svg = await buildSvg();
+  const { svg, width, height } = await buildSvg();
   await fs.writeFile(OUTPUT_PATH, svg, "utf8");
-  await syncReadmeImagePath();
+  await syncReadmeImage(width, height);
   console.log(`Wrote ${path.relative(ROOT, OUTPUT_PATH)}`);
 }
 
-async function syncReadmeImagePath() {
+async function syncReadmeImage(width, height) {
   const readme = await fs.readFile(README_PATH, "utf8");
   const imageSrc = PROFILE_SVG_PATH.startsWith("./") ? PROFILE_SVG_PATH : `./${PROFILE_SVG_PATH}`;
-  const imageMarkup = `<img src="${imageSrc}" width="100%" alt="ASCII terminal profile for Tobias Livadariu" />`;
+  // With both dimensions GitHub adds height:auto and max-width:100%.
+  // Leave room for the widest profile column and stay below its 2000px cap.
+  const displayWidth = Math.min(1000, Math.floor(2000 * width / height));
+  const displayHeight = Math.round(displayWidth * height / width);
+  const imageMarkup = `<img src="${imageSrc}" width="${displayWidth}" height="${displayHeight}" alt="ASCII terminal profile for Tobias Livadariu" />`;
   const nextReadme = readme.replace(
-    /<img src="[^"]*profile-terminal\.v\d+\.svg" width="100%" alt="ASCII terminal profile for Tobias Livadariu" \/>/,
+    /<img src="[^"]*profile-terminal\.v\d+\.svg" width="(?:100%|\d+)"(?: height="\d+")? alt="ASCII terminal profile for Tobias Livadariu" \/>/,
     imageMarkup,
   );
 

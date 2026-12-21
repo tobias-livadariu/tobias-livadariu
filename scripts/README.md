@@ -41,6 +41,47 @@ The rebuild launches Chrome through `playwright-core`, which ships no browsers o
 its own. It uses your installed Chrome by default; override with
 `PROFILE_ASCII_BROWSER_EXECUTABLE` or `PROFILE_ASCII_BROWSER_CHANNEL`.
 
+## Animation
+
+The default is the complete profile with a still planet and sky. When the
+browser reports `prefers-reduced-motion: no-preference`, the planet starts
+rotating immediately at 140 ms per frame. A single sweep reveals the profile
+over the first fifth of a turn (10 of 50 frames, 1.4 s).
+
+The sweep moves continuously between planet frames. Each frame sets
+`--rows` alongside its opacity so the browser can skip the text in the
+other 49 frames during paint. Keep the frame groups together and apply
+`display: none` only to their direct text children. Hiding an entire group
+can restart its sketch animation when the planet comes back around.
+
+The sweep travels down from the top left. Its leading edge reaches a point
+when it has travelled `y + x * tan(14°)`. The text and stars supply the mask
+for a brief tint, keeping the space between characters dark. On the globe,
+a curved mask replaces the moving cyan sketch with the original colours.
+The renderer emits sketch rows only for frames where the sweep can reach
+them. The reveal runs once and the rotation continues underneath.
+
+Stars use the portfolio's seed so their positions stay fixed between renders.
+The renderer samples more points near the planet and checks the distance from
+each candidate to the silhouette across all frames. Each star has its own
+colour, phase and period between three and seven seconds.
+
+Preview the SVG inside an `<img>` as well as on its own. An embedded image
+has its own animation clock and can miss the start of the reveal if the browser
+paints it late.
+
+## Reserving space in the README
+
+GitHub's Markdown renderer adds `max-width: 100%` and `height: auto` when
+the image has numeric dimensions. That lets the browser reserve the image's
+aspect ratio while it downloads. The renderer uses a width of 1000 to fill
+the profile column and recomputes the height whenever the row count changes.
+The page background shows through until the browser paints the SVG.
+
+To check this locally, use GitHub's rendered image tag (including its inline
+style), delay the image response, and compare the height before and after
+decoding. A bare HTML preview without GitHub's styles will keep a fixed height.
+
 ## Keeping the SVG small
 
 The SVG run-length encodes each row into `<tspan>` elements, so its size is
@@ -53,18 +94,14 @@ Two knobs in `ascii-image-profiles.mjs` control this, and they do different jobs
 - **`color.levels`** snaps each channel onto evenly spaced steps. This shrinks
   the *vocabulary* of colours, which is what gzip rewards, since a small set of
   repeated strings compresses far better than a large one.
-- **`color.mergeThreshold`** lets a cell join the run in progress when its colour
-  is within that many units. This shrinks the *number of runs*, which is what
-  raw size tracks. It beats making `levels` finer, because two cells either side
-  of a ladder boundary never merge however fine the ladder is.
+- **`color.mergeThreshold`** bounds the difference between each cell and its
+  run's final colour. With a threshold of 8, red values of 32, 40 and 48 can
+  share a single run at 40. The renderer keeps the first value until it has to
+  move it, and starts a new run when any channel runs out of acceptable values.
+  Spaces need no colour and still occupy their full width.
 
-They must be tuned together: a threshold below one quantisation step
-(255/(levels-1)) does nothing at all, because no two neighbours are ever that
-close after snapping. At `levels: 32` the step is 8.2, which is why the
-threshold is 8.
-
-Current settings hold the largest colour shift to 8/255 with a mean of 2.44, and
-leave every glyph untouched.
+On the current atlas the largest channel difference per visible cell averages
+4.13 and peaks at 8 out of 255. All 108,750 character positions are preserved.
 
 ### Things that were measured and rejected
 
@@ -82,8 +119,8 @@ Do not spend time re-deriving these:
 
 ### The embedded font
 
-The SVG embeds its font so it renders the same everywhere, which makes that font
-a third of what a visitor downloads. The vendored `IosevkaTerm-Regular.ascii.woff2`
+The SVG embeds its font so it renders the same everywhere.
+The vendored `IosevkaTerm-Regular.ascii.woff2`
 is misleading: its cmap is trimmed to 95 codepoints but it still carries all 2809
 of Iosevka's glyph outlines, so 64 KB of every download was glyphs that can never
 be drawn.
@@ -104,7 +141,7 @@ Two things to keep in mind when tuning:
 - **Glyphs must not change.** `levels` only affects colour. If a change alters
   the characters, it changed the render, not just the encoding.
 - **Measure the gzipped size.** GitHub serves the SVG with `content-encoding:
-  gzip`, so transfer size is roughly a sixth of the size on disk.
+  gzip`, so transfer size is roughly an eighth of the size on disk.
 
 ## Commit stats are a rolling window
 
