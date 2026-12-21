@@ -43,13 +43,20 @@ its own. It uses your installed Chrome by default; override with
 
 ## Animation
 
-The first frame is visible by default. In browsers that report
-`prefers-reduced-motion: no-preference`, a cyan sketch of that frame resolves
-into the full-colour rows over 740 ms. The scan runs once. The 50 frames then
-share one stepped animation with their starts spaced 140 ms apart.
+The default is a still planet and sky. When the browser reports
+`prefers-reduced-motion: no-preference`, the planet starts rotating immediately
+at 140 ms per frame. Over the first fifth of a turn (10 of 50 frames, 1.4 s),
+a curved edge crosses the planet from left to right. Each frame supplies its
+own cyan sketch ahead of the edge. The sketches disappear after the first
+pass, leaving the same rotation running underneath.
+
+Stars use the portfolio's seed so their positions stay fixed between renders.
+The renderer samples more points near the planet and checks the distance from
+each candidate to the silhouette across all frames. Each star has its own
+colour, phase and period between three and seven seconds.
 
 Preview the SVG inside an `<img>` as well as on its own. An embedded image
-has its own animation clock and can miss the start of the scan if the browser
+has its own animation clock and can miss the start of the reveal if the browser
 paints it late. The profile text is visible throughout.
 
 ## Keeping the SVG small

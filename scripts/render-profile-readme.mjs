@@ -53,6 +53,7 @@ const PALETTE = {
   lavender: "#af98e6",
   cyan: "#51c7da",
   fadedBlue: "#5a6a85",
+  dimCyan: "#397787",
 };
 
 const LANGUAGE_COLORS = {
@@ -897,73 +898,147 @@ function infoBlockRows() {
 }
 
 const FRAME_MS = 140;
-const SCAN_STEP_MS = 20;
-const SCAN_PHASE_MS = 90;
-const SCAN_MS = (ISLAND_ROWS - 1) * SCAN_STEP_MS + 2 * SCAN_PHASE_MS;
+const REVEAL_TURNS = 1 / 5;
+const STAR_COUNT = 29;
+const STAR_CLEARANCE = 28;
+const STAR_GLYPHS = "......++**";
 
 function frameCss(frameCount) {
-  // Frame zero doubles as the poster and the one-time scan. Each frame
-  // then takes the same single step, offset by its position in the atlas.
+  const turnMs = frameCount * FRAME_MS;
+  // Give adjacent frames the same boundary on a common clock. With separate
+  // delays, browser rounding can leave two frames visible at the handoff.
+  const turns = Array.from({ length: frameCount }, (_, i) => {
+    const start = (100 * i) / frameCount;
+    const end = (100 * (i + 1)) / frameCount;
+    return `@keyframes f${i}{${start}%{opacity:1}${end}%{opacity:0}}`;
+  });
   return `
 @media (prefers-reduced-motion: no-preference) {
-  .island-frame {
-    animation: turn ${frameCount * FRAME_MS}ms step-end var(--delay) infinite;
+  .island-frame { animation: var(--frame) ${turnMs}ms step-end infinite }
+  ${turns.join("\n  ")}
+  .sketch { animation: reveal ${turnMs * REVEAL_TURNS}ms step-end }
+  @keyframes reveal { from { opacity: 1 } to { opacity: 0 } }
+
+  .star { animation: twinkle var(--period) steps(6) var(--delay) infinite }
+  @keyframes twinkle {
+    0%, 100% { opacity: .8; fill: ${PALETTE.fadedBlue} }
+    28% { opacity: 1; fill: var(--light) }
+    58% { opacity: .85; fill: ${PALETTE.fadedBlue} }
+    81% { opacity: 0 }
   }
-  @keyframes turn {
-    0% { opacity: 1 }
-    ${100 / frameCount}%, 100% { opacity: 0 }
-  }
-  .trace { animation: trace ${SCAN_PHASE_MS}ms steps(3) var(--delay) backwards }
-  .scan text:last-child {
-    animation: develop ${SCAN_PHASE_MS}ms steps(3, start) calc(var(--delay) + ${SCAN_PHASE_MS}ms) backwards;
-  }
-  @keyframes trace { from { opacity: .42 } to { opacity: 1 } }
-  @keyframes develop { from { opacity: 0 } to { opacity: 1 } }
 }`;
 }
 
-// The faint first impression follows the planet's own coastlines.
-function scanRow(runs, rowIndex, x, y, row) {
-  const trace = runs
-    .map(({ text }) => text)
-    .join("")
-    .replace(/[i;:r,s]/g, ".")
-    .replace(/[XA253hM]/g, ":")
-    .replace(/[HGS#9B]/g, "+")
-    .replace(/[&@]/g, "*");
-  return `<g class="scan" style="--delay:${rowIndex * SCAN_STEP_MS}ms">
-<text class="trace" x="${x}" y="${y}" opacity="0" fill="${PALETTE.cyan}">${escapeXml(trace)}</text>
-${row}</g>`;
+function rowText(runs) {
+  return runs.map(({ text }) => text).join("");
+}
+
+// Project a meridian onto each latitude. Only the unrevealed part needs
+// a second layer, drawn from the same rotating frame as the full-colour art.
+function renderSketch(frame, progress, x, firstRowY) {
+  const fraction = (1 - Math.cos(progress * Math.PI)) / 2;
+  const cover = [];
+  const rows = [];
+
+  for (const [row, runs] of frame.entries()) {
+    const line = rowText(runs);
+    const left = line.search(/\S/);
+    if (left === -1) continue;
+    const end = line.trimEnd().length;
+    const start = left + Math.round((end - left) * fraction);
+    if (start >= end) continue;
+
+    const trace = line
+      .slice(start, end)
+      .replace(/[i;:r,s]/g, ".")
+      .replace(/[XA253hM]/g, ":")
+      .replace(/[HGS#9B]/g, "+")
+      .replace(/[&@]/g, "*");
+    const sx = x + start * CHAR_WIDTH;
+    const y = firstRowY + row * LINE_HEIGHT;
+    cover.push(`M${sx} ${y - FONT_SIZE}h${trace.length * CHAR_WIDTH}v${LINE_HEIGHT}H${sx}Z`);
+    const edge = tspan({ text: trace.slice(0, 3), color: PALETTE.cyan });
+    rows.push(`<text x="${sx}" y="${y}">${edge}${escapeXml(trace.slice(3))}</text>`);
+  }
+
+  return `<g class="sketch" opacity="0" fill="${PALETTE.dimCyan}">
+<path fill="${PALETTE.bg}" d="${cover.join("")}"/>
+${rows.join("\n")}
+</g>`;
 }
 
 function renderAnimatedIslandFrames(frames, x, firstRowY) {
+  const revealFrames = frames.length * REVEAL_TURNS;
   return frames.map((frame, index) => {
-    const rows = frame.map((runs, rowIndex) => {
-      const y = firstRowY + rowIndex * LINE_HEIGHT;
-      const row = textElement({ x, y, segments: runs });
-      return index === 0 ? scanRow(runs, rowIndex, x, y, row) : row;
-    });
-    const delay = SCAN_MS + index * FRAME_MS;
-    return `<g class="island-frame" opacity="${index === 0 ? 1 : 0}" style="--delay:${delay}ms">
+    const rows = frame.map((segments, row) =>
+      textElement({ x, y: firstRowY + row * LINE_HEIGHT, segments }),
+    );
+    // The overlay expires once. The underlying rotation never stops or resets.
+    if (index < revealFrames) {
+      rows.push(renderSketch(frame, index / revealFrames, x, firstRowY));
+    }
+    return `<g class="island-frame" opacity="${index === 0 ? 1 : 0}" style="--frame:f${index}">
 ${rows.join("\n")}
 </g>`;
   }).join("\n");
 }
 
-// Fixed positions in the terminal grid, clear of the rotating silhouette.
-function renderStars(x, y) {
-  const stars = [
-    [3, 1, "."], [14, 3, "+"], [20, 0, "."], [64, 1, "."], [77, 2, "*"],
-    [7, 5, "."], [74, 4, "+"], [83, 6, "."], [1, 9, "+"], [81, 8, "."],
-    [2, 16, "."], [83, 14, "+"], [81, 20, "."], [5, 23, "*"], [76, 23, "+"],
-    [12, 26, "."], [19, 27, "."], [3, 28, "+"], [24, 28, "."],
-    [66, 27, "*"], [73, 26, "."], [82, 28, "."],
-  ];
-  return stars.map(([col, row, glyph]) => textElement({
-    x: x + col * CHAR_WIDTH,
-    y: y + row * LINE_HEIGHT,
-    segments: [{ text: glyph, color: glyph === "*" ? PALETTE.fgDim : PALETTE.fadedBlue }],
-  })).join("");
+// Reserve the widest silhouette seen at each latitude over a full turn.
+function islandEdges(frames) {
+  return Array.from({ length: ISLAND_ROWS }, (_, row) => {
+    const lines = frames.map((frame) => rowText(frame[row])).filter((line) => line.trim());
+    return {
+      left: Math.min(...lines.map((line) => line.search(/\S/))),
+      right: Math.max(...lines.map((line) => line.trimEnd().length - 1)),
+    };
+  });
+}
+
+function renderStars(frames, x, y) {
+  // The portfolio's star seed keeps the sky stable across daily renders.
+  let seed = 48017;
+  function random() {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  }
+
+  const edges = islandEdges(frames);
+  const stars = [];
+  const radius = ISLAND_COLS * CHAR_WIDTH / 2;
+  for (let attempt = 0; stars.length < STAR_COUNT && attempt < 1000; attempt++) {
+    // Sample an angle first, then bias distance towards the limb. Work in
+    // pixels so the tall terminal cells don't turn the ring into an ellipse.
+    const angle = random() * 2 * Math.PI;
+    const distance = radius + STAR_CLEARANCE + 100 * random() ** 2;
+    const col = Math.round(distance * Math.cos(angle) / CHAR_WIDTH + (TITLE_COLS - 1) / 2);
+    const row = Math.round(distance * Math.sin(angle) / LINE_HEIGHT + (ISLAND_ROWS - 1) / 2);
+    if (col < 1 || col >= TITLE_COLS - 1 || row < -1 || row >= ISLAND_ROWS) continue;
+    // Allow one star to spill into the empty space after the command.
+    if (row === -1 && (col < 20 || stars.some((s) => s.y < y))) continue;
+
+    const islandCol = col - (TITLE_COLS - ISLAND_COLS) / 2;
+    const nearPlanet = edges.some(({ left, right }, i) => {
+      const dx = Math.max(0, left - islandCol, islandCol - right) * CHAR_WIDTH;
+      return Math.hypot(dx, (i - row) * LINE_HEIGHT) < STAR_CLEARANCE;
+    });
+    if (nearPlanet) continue;
+
+    const sx = x + col * CHAR_WIDTH;
+    const sy = y + row * LINE_HEIGHT;
+    if (stars.some((s) => Math.hypot(s.x - sx, s.y - sy) < STAR_CLEARANCE)) continue;
+    stars.push({ x: sx, y: sy });
+  }
+
+  const lights = [PALETTE.fgBright, PALETTE.lavender, PALETTE.cyan, PALETTE.mint];
+  return stars.map(({ x, y }) => {
+    const glyph = STAR_GLYPHS[Math.floor(random() * STAR_GLYPHS.length)];
+    const light = lights[Math.floor(random() * lights.length)];
+    const period = Math.round(3000 + random() * 4000);
+    const delay = -Math.round(random() * period);
+    const fill = glyph === "*" ? PALETTE.fgDim : PALETTE.fadedBlue;
+    const style = `--light:${light};--period:${period}ms;--delay:${delay}ms`;
+    return `<text class="star" x="${x}" y="${y}" fill="${fill}" style="${style}">${glyph}</text>`;
+  }).join("\n");
 }
 
 function pushLine(elements, lineNumber, y, contentSegments, x) {
@@ -1300,14 +1375,13 @@ function renderProfileStream(elements, frames, stats) {
   }
 
   line(promptSegments("repos/tobias-livadariu", "main", ["m", "u"]));
-  line(commandSegments("tobifetch"), LINE_HEIGHT + FONT_SIZE / 2);
-  elements.push(renderStars(contentX, y));
+  line(commandSegments("tobifetch"));
+  elements.push(renderStars(frames, contentX, y));
   elements.push(renderAnimatedIslandFrames(frames, artX, y));
   for (let row = 0; row < ISLAND_ROWS; row += 1) {
     line([]);
   }
 
-  y += LINE_HEIGHT;
   for (const text of ABOUT_TITLE_ROWS) {
     line([{ text, color: PALETTE.cyan }], FONT_SIZE);
   }
