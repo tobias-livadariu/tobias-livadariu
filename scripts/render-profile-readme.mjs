@@ -902,14 +902,15 @@ const SWEEP_ANGLE = 14;
 const SWEEP_SLOPE = Math.tan(SWEEP_ANGLE * Math.PI / 180);
 const FADE_DEPTH = 4 * LINE_HEIGHT;
 const SWEEP_TAIL = 10 * LINE_HEIGHT;
+const ERODE_MS = 210;
+const EXIT_MS = 5 * FRAME_MS;
 const SKETCH_DEPTH = SWEEP_TAIL + 2 * LINE_HEIGHT;
 const STAR_COUNT = 29;
 const STAR_CLEARANCE = 28;
-const STAR_GLYPHS = "......++**";
+const SHIMMER_MS = 420;
 
-function frameCss(frameCount, distance) {
+function frameCss(frameCount, distance, revealMs) {
   const turnMs = frameCount * FRAME_MS;
-  const revealMs = turnMs * REVEAL_TURNS;
   // Give adjacent frames the same boundary on a common clock. With separate
   // delays, browser rounding can leave two frames visible at the handoff.
   const turns = Array.from({ length: frameCount }, (_, i) => {
@@ -919,26 +920,55 @@ function frameCss(frameCount, distance) {
   });
   // Skip the inactive glyphs during paint. Keep the sketch groups on the
   // timeline so their one-shot reveal can't restart on the next rotation.
+  // Chrome rewinds keyframes when GitHub clones the page. The entrance and
+  // the gate on the exit transition only once, when the SVG first renders.
   return `
 .island-frame + .island-frame { --rows: none }
 .island-frame > text { display: var(--rows, inline) }
 @media (prefers-reduced-motion: no-preference) {
   .island-frame { animation: var(--frame) ${turnMs}ms step-end infinite }
   ${turns.join("\n  ")}
-  .intro { animation: reveal ${revealMs}ms step-end }
-  .sweep { animation: cross ${revealMs}ms linear }
-  @keyframes cross {
-    from { transform: translateY(0) }
-    to { transform: translateY(${distance}px) }
+  .intro { transition: opacity ${revealMs}ms step-end }
+  .sweep { transform: translateY(${distance}px); transition: transform ${revealMs}ms linear }
+  .departure { opacity: 1; transition: opacity ${revealMs}ms step-end }
+  .afterimage { animation: settle ${EXIT_MS}ms ease-in-out }
+  .erosion { transform: scale(1.3); animation: erode ${ERODE_MS}ms ease-out }
+  .orion { animation: scatter ${EXIT_MS}ms ease-in }
+  .beacon { animation: shimmer ${SHIMMER_MS}ms step-end var(--delay) 3 }
+  .beacon .cross { opacity: var(--cross) }
+  .beacon .peak { opacity: var(--peak) }
+  .beacon .rays { opacity: var(--rays) }
+  @starting-style {
+    .intro { opacity: 1 }
+    .sweep { transform: translateY(0) }
+    .departure { opacity: 0 }
   }
-  @keyframes reveal { from { opacity: 1 } to { opacity: 0 } }
+  @keyframes settle {
+    0%, 64% { opacity: 1 }
+    100% { opacity: 0 }
+  }
+  @keyframes scatter {
+    0%, 60% { opacity: 1 }
+    80%, 100% { opacity: 0 }
+  }
+  @keyframes erode {
+    from { transform: scale(.27) }
+  }
+  @keyframes shimmer {
+    0%, 100% { --cross: 1; --peak: 0; --rays: 0 }
+    24%, 70% { --cross: 0; --peak: 1; --rays: 0 }
+    44% { --cross: 0; --peak: 1; --rays: 1 }
+  }
 
-  .star { animation: twinkle var(--period) steps(6) var(--delay) infinite }
+  .spark { animation: twinkle var(--period) step-end var(--delay) infinite }
+  .spark .point { opacity: var(--point) }
+  .spark .cross { opacity: var(--cross) }
+  .spark .peak { opacity: var(--peak) }
   @keyframes twinkle {
-    0%, 100% { opacity: .8; fill: ${PALETTE.fadedBlue} }
-    28% { opacity: 1; fill: var(--light) }
-    58% { opacity: .85; fill: ${PALETTE.fadedBlue} }
-    81% { opacity: 0 }
+    0%, 62%, 100% { --point: 1; --cross: 0; --peak: 0 }
+    32%, 51% { --point: 0; --cross: 1; --peak: 0 }
+    44% { --point: 0; --cross: 0; --peak: 1 }
+    86% { --point: 0; --cross: 0; --peak: 0 }
   }
 }`;
 }
@@ -1057,13 +1087,145 @@ function islandEdges(frames) {
   });
 }
 
-function renderStars(frames, x, y) {
-  // The portfolio's star seed keeps the sky stable across daily renders.
-  let seed = 48017;
-  function random() {
+function seededRandom(seed) {
+  return () => {
     seed = (seed * 48271) % 2147483647;
     return seed / 2147483647;
+  };
+}
+
+// Sample the ink above a star across a full turn. Keep the hue, lifting
+// stars on the night side enough to read against the terminal background.
+function starColor(frames, col, row) {
+  const sum = [0, 0, 0];
+  for (const frame of frames) {
+    let end = 0;
+    for (const { text, color } of frame[row]) {
+      end += text.length;
+      if (end <= col) continue;
+      const rgb = parseHex(color);
+      for (let i = 0; i < 3; i++) sum[i] += rgb[i];
+      break;
+    }
   }
+  const scale = Math.max(1 / frames.length, 208 / Math.max(...sum));
+  return `rgb(${sum.map((value) => Math.round(value * scale)).join(",")})`;
+}
+
+// Orion's bright stars, projected onto the terminal grid around Alnilam.
+// East is left. One row is 21 px high and one column is 8 px wide.
+function renderOrion(frames, x, y) {
+  const stars = {
+    meissa: [1, -12],
+    betelgeuse: [-14, -9],
+    bellatrix: [8, -8],
+    alnitak: [-3, 1],
+    alnilam: [0, 0],
+    mintaka: [3, -1],
+    saiph: [-8, 9],
+    rigel: [16, 8],
+  };
+  const outline = [
+    ["betelgeuse", "meissa", "bellatrix", "mintaka", "rigel"],
+    ["betelgeuse", "alnitak", "saiph", "rigel"],
+    ["alnitak", "alnilam", "mintaka"],
+  ];
+  const links = [];
+  for (const chain of outline) {
+    for (let i = 1; i < chain.length; i++) {
+      const [a, b] = stars[chain[i - 1]];
+      const [c, d] = stars[chain[i]];
+      const dx = (c - a) * CHAR_WIDTH;
+      const dy = (d - b) * LINE_HEIGHT;
+      const steps = Math.round(Math.hypot(dx, dy) / 12);
+      for (let j = 1; j < steps; j++) {
+        const px = Math.round(a * CHAR_WIDTH + dx * j / steps);
+        const py = Math.round(b * LINE_HEIGHT + dy * j / steps);
+        links.push(`<text x="${px}" y="${py - 4}">.</text>`);
+      }
+    }
+  }
+  const cx = Math.floor(ISLAND_COLS / 2);
+  const cy = Math.floor(ISLAND_ROWS / 2);
+  const nodes = Object.entries(stars).map(([name, [col, row]], i) => {
+    const fill = starColor(frames, cx + col, cy + row);
+    const delay = -(i * 137 % SHIMMER_MS);
+    const bright = name === "betelgeuse" || name === "rigel";
+    const rays = bright
+      ? '<text x="-8">- -</text><g class="rays" opacity="0"><text y="-15">.</text><text y="7">.</text></g>'
+      : '<text class="rays" x="-8" opacity="0">- -</text>';
+    return `<g class="beacon" transform="translate(${col * CHAR_WIDTH} ${row * LINE_HEIGHT})" fill="${fill}" style="--delay:${delay}ms">
+<text class="cross">+</text>
+<text class="peak" y="4" opacity="0">*</text>
+${rays}
+</g>`;
+  });
+  const sword = [3, 4, 5].map((row) =>
+    `<text x="8" y="${row * LINE_HEIGHT - (row === 4 ? 0 : 4)}" fill="${starColor(frames, cx + 1, cy + row)}">${row === 4 ? "+" : "."}</text>`,
+  );
+  return `<g class="orion" transform="translate(${x + cx * CHAR_WIDTH} ${y + cy * LINE_HEIGHT})">
+<g fill="${PALETTE.fadedBlue}">${links.join("")}</g>
+${nodes.join("\n")}
+${sword.join("\n")}
+</g>`;
+}
+
+// The browser has already rewound the globe when we get the first exit
+// frame. Average a turn so the departing silhouette has no longitude.
+function renderDeparture(frames, x, y) {
+  const { ramp } = STATIC_ASCII_PROFILES.modalHeaderPlanet.quantization;
+  const radius = ISLAND_COLS * CHAR_WIDTH / 2;
+  const cx = x + radius;
+  const middleRow = (ISLAND_ROWS - 1) / 2;
+  const cy = y + middleRow * LINE_HEIGHT - Math.round(FONT_SIZE / 3);
+  const random = seededRandom(48017);
+  const body = [];
+  const backdrop = `<rect x="${x}" y="${y - FONT_SIZE}" width="${radius * 2}" height="${ISLAND_ROWS * LINE_HEIGHT}" fill="${PALETTE.bg}"/>`;
+  for (const [row, { left, right }] of islandEdges(frames).entries()) {
+    const lines = frames.map((frame) => rowText(frame[row]));
+    const baseline = y + row * LINE_HEIGHT;
+    const sx = x + left * CHAR_WIDTH;
+    let surface = "";
+    for (let col = left; col <= right; col++) {
+      const sum = lines.reduce((total, line) => {
+        const rank = ramp.indexOf(line[col]);
+        return total + (rank < 0 ? 7 : rank);
+      }, 0);
+      const tone = sum / (frames.length * (ramp.length - 1));
+      const level = Math.round((ramp.length - 1) * tone + 2 * (random() - .5));
+      surface += ramp[Math.max(1, Math.min(ramp.length - 1, level))];
+    }
+    body.push(`<text x="${sx}" y="${baseline}">${escapeXml(surface)}</text>`);
+  }
+  return `<defs>
+  <radialGradient id="light" gradientUnits="userSpaceOnUse" cx="${cx + radius * .32}" cy="${cy - radius * .36}" r="${radius * 1.3}">
+    <stop stop-color="#9cf4d5"/>
+    <stop offset=".38" stop-color="${PALETTE.mint}"/>
+    <stop offset=".60" stop-color="${PALETTE.cyan}"/>
+    <stop offset=".86" stop-color="${PALETTE.fadedBlue}"/>
+    <stop offset="1" stop-color="#293a52"/>
+  </radialGradient>
+  <radialGradient id="edge">
+    <stop offset=".82"/>
+    <stop offset="1" stop-opacity="0"/>
+  </radialGradient>
+  <mask id="dissolve" maskUnits="userSpaceOnUse" x="${x}" y="${y - LINE_HEIGHT}" width="${radius * 2}" height="${(ISLAND_ROWS + 1) * LINE_HEIGHT}">
+    <rect width="100%" height="100%" fill="white"/>
+    <g transform="translate(${cx} ${cy})"><circle class="erosion" r="${radius}" fill="url(#edge)"/></g>
+  </mask>
+</defs>
+<g class="departure" opacity="0">
+  <g class="afterimage" opacity="0" fill="url(#light)">
+    ${backdrop}
+    ${renderOrion(frames, x, y)}
+    <g mask="url(#dissolve)">${backdrop}${body.join("\n")}</g>
+  </g>
+</g>`;
+}
+
+function renderStars(frames, x, y, msPerPixel) {
+  // The portfolio's star seed keeps the sky stable across daily renders.
+  const random = seededRandom(48017);
 
   const edges = islandEdges(frames);
   const stars = [];
@@ -1092,16 +1254,36 @@ function renderStars(frames, x, y) {
     stars.push({ x: sx, y: sy });
   }
 
-  const lights = [PALETTE.fgBright, PALETTE.lavender, PALETTE.cyan, PALETTE.mint];
-  return stars.map(({ x, y }) => {
-    const glyph = STAR_GLYPHS[Math.floor(random() * STAR_GLYPHS.length)];
-    const light = lights[Math.floor(random() * lights.length)];
+  const lights = [PALETTE.fadedBlue, PALETTE.fadedBlue, PALETTE.fgDim, PALETTE.cyan];
+  const cover = [];
+  const trace = [];
+  const sky = stars.map(({ x, y }) => {
+    const size = random();
+    const fill = lights[Math.floor(random() * lights.length)];
     const period = Math.round(3000 + random() * 4000);
-    const delay = -Math.round(random() * period);
-    const fill = glyph === "*" ? PALETTE.fgDim : PALETTE.fadedBlue;
-    const style = `--light:${light};--period:${period}ms;--delay:${delay}ms`;
-    return `<text class="star" x="${x}" y="${y}" fill="${fill}" style="${style}">${glyph}</text>`;
+    // At the back of the sketch, land inside a lit phase of twinkle.
+    // Leave time on both sides of the handoff before the dark phase (86–100%).
+    const handoff = (y + x * SWEEP_SLOPE + SKETCH_DEPTH) * msPerPixel;
+    const delay = Math.round(handoff - (.04 + random() * .72) * period);
+    // Use the globe's curved mask and cyan ink while the wave crosses the sky.
+    cover.push(`M${x} ${y - FONT_SIZE}h${CHAR_WIDTH}v${LINE_HEIGHT}h-${CHAR_WIDTH}Z`);
+    trace.push(size < .35 ? `<text x="${x}" y="${y - 4}">.</text>` : `<text x="${x}" y="${y}">+</text>`);
+    if (size < .35) {
+      return `<text class="star" x="${x}" y="${y - 4}" fill="${PALETTE.fadedBlue}">.</text>`;
+    }
+    // Align the ink centres of Iosevka's period, plus and asterisk.
+    const style = `--period:${period}ms;--delay:${delay}ms`;
+    return `<g class="star spark" transform="translate(${x} ${y})" fill="${fill}" style="${style}">
+<text class="point" y="-4" opacity="${size < .7 ? 1 : 0}">.</text>
+<text class="cross" opacity="${size >= .7 ? 1 : 0}">+</text>
+<text class="peak" y="4" opacity="0">*</text>
+</g>`;
   }).join("\n");
+  return `${sky}
+<g class="intro" opacity="0" fill="${PALETTE.cyan}" mask="url(#arc)">
+<path fill="${PALETTE.bg}" d="${cover.join("")}"/>
+${trace.join("\n")}
+</g>`;
 }
 
 function pushLine(elements, lineNumber, y, contentSegments, x) {
@@ -1439,7 +1621,6 @@ function renderProfileStream(elements, frames, stats) {
 
   line(promptSegments("repos/tobias-livadariu", "main", ["m", "u"]));
   line(commandSegments("tobifetch"));
-  elements.push(renderStars(frames, contentX, y));
   const artY = y;
   for (let row = 0; row < ISLAND_ROWS; row += 1) {
     line([]);
@@ -1457,7 +1638,7 @@ function renderProfileStream(elements, frames, stats) {
     line(resolveLine(item, lineNumber));
   }
 
-  return { artX, artY, endY: y, contentWidth: GUTTER_WIDTH + columns * CHAR_WIDTH };
+  return { artX, artY, contentX, endY: y, contentWidth: GUTTER_WIDTH + columns * CHAR_WIDTH };
 }
 
 async function buildSvg() {
@@ -1469,11 +1650,12 @@ async function buildSvg() {
   const fontBase64 = fontData.toString("base64");
   const elements = [];
 
-  const { artX, artY, endY, contentWidth } = renderProfileStream(elements, frames, stats);
+  const { artX, artY, contentX, endY, contentWidth } = renderProfileStream(elements, frames, stats);
 
   const svgWidth = Math.ceil(HORIZONTAL_PADDING + contentWidth + HORIZONTAL_PADDING);
   const height = Math.ceil(endY - LINE_HEIGHT + FONT_SIZE + BOTTOM_PADDING);
   const distance = Math.ceil(height + svgWidth * SWEEP_SLOPE + SWEEP_TAIL);
+  const revealMs = frames.length * FRAME_MS * REVEAL_TURNS;
   const css = `
 @font-face {
   font-family: "Iosevka Term Web";
@@ -1494,7 +1676,7 @@ svg {
   text-rendering: geometricPrecision;
   shape-rendering: crispEdges;
 }
-${frameCss(frames.length, distance)}
+${frameCss(frames.length, distance, revealMs)}
 `;
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 ${svgWidth} ${height}" width="${svgWidth}" height="${height}">
@@ -1503,6 +1685,8 @@ ${frameCss(frames.length, distance)}
 <style>${css}</style>
 <rect width="100%" height="100%" fill="${PALETTE.bg}" />
 ${renderAnimatedIslandFrames(frames, artX, artY, distance)}
+${renderDeparture(frames, artX, artY)}
+${renderStars(frames, contentX, artY, revealMs / distance)}
 <g id="terminal">${elements.join("")}</g>
 ${renderSweep(svgWidth, height, distance, artX)}
 </svg>

@@ -55,16 +55,44 @@ other 49 frames during paint. Keep the frame groups together and apply
 can restart its sketch animation when the planet comes back around.
 
 The sweep travels down from the top left. Its leading edge reaches a point
-when it has travelled `y + x * tan(14°)`. The text and stars supply the mask
-for a brief tint, keeping the space between characters dark. On the globe,
-a curved mask replaces the moving cyan sketch with the original colours.
+when it has travelled `y + x * tan(14°)`. The text supplies the mask for
+a brief tint, keeping the space between characters dark. The globe and
+stars share a curved mask that clears the cyan sketch as the wave passes.
 The renderer emits sketch rows only for frames where the sweep can reach
 them. The reveal runs once and the rotation continues underneath.
 
+GitHub clones the page when switching profile tabs. In Chrome this can
+rewind CSS keyframes in the visible image. The dark cover and sweep use
+transitions from `@starting-style` so the clone can't bring the cover back.
+The same transition keeps the exit hidden throughout the first reveal.
+
+When Chrome rewinds the planet, an ASCII silhouette covers the reset.
+It uses the mean glyph density of each cell over a full turn, so it has
+the same light and shadow whichever frame was visible before the click.
+An expanding opening exposes Orion's belt immediately and clears the
+globe in 210 ms. The [Orion chart](https://www.astro4edu.org/media/diagrams/pdf/orion-constellation-map_en.pdf)
+is simplified to the hourglass, head and sword on the Iosevka grid.
+Each star samples its colour from the planet cell above it, averaged
+over all 50 frames. The brightest stars have longer rays. Staggered glyph
+changes make the stars shimmer while visible and stop after the exit.
+On a slow tab switch the rotating planet returns by 700 ms. The gutter
+and profile text stay visible.
+This responds to a browser rewind, so a browser that keeps playing the
+image uninterrupted also skips the exit. A fresh SVG gets its own reveal.
+
+To check this in Chrome, load the README image in an `<img>`, wait for the
+reveal to finish, then run `document.body.cloneNode(true)` in DevTools.
+Chrome can suspend the copied image until the next paint. Resize the window
+if it pauses. The profile text should stay legible throughout. Reload to
+check the entrance.
+
 Stars use the portfolio's seed so their positions stay fixed between renders.
 The renderer samples more points near the planet and checks the distance from
-each candidate to the silhouette across all frames. Each star has its own
-colour, phase and period between three and seven seconds.
+each candidate to the silhouette across all frames. Some stars hold still.
+The others keep their colour and step through `.`, `+` and `*` at different
+phases on three- to seven-second cycles. The renderer uses the sweep
+speed and each star's position to keep it lit as the cyan sketch clears.
+Vertical offsets keep the ink centred as each glyph changes.
 
 Preview the SVG inside an `<img>` as well as on its own. An embedded image
 has its own animation clock and can miss the start of the reveal if the browser
