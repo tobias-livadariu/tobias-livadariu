@@ -912,9 +912,9 @@ const SHIMMER_MS = 420;
 function frameCss(frameCount, distance, revealMs) {
   const turnMs = frameCount * FRAME_MS;
   // A clone rewinds Chrome's keyframes, but a running transition keeps
-  // its progress. Compare them for just three frames. The child holds
-  // that choice for the rest of the sweep unless a new rewind cancels it.
-  const armMs = 3 * FRAME_MS;
+  // its progress. Compare them until Orion has faded (80% of EXIT_MS).
+  // The child holds that choice until the sweep ends or another rewind.
+  const armMs = 4 * FRAME_MS;
   const exitClockMs = armMs + 60;
   // Give adjacent frames the same boundary on a common clock. With separate
   // delays, browser rounding can leave two frames visible at the handoff.
@@ -950,6 +950,7 @@ function frameCss(frameCount, distance, revealMs) {
   .intro, .departure { transition: var(--hold-choice, none) }
   .intro { opacity: calc(var(--wave-left) - var(--exit-left)) }
   .departure { opacity: calc(1 + var(--exit-left) - var(--wave-left)) }
+  .rewind { opacity: calc(${exitClockMs} - var(--exit-left)) }
   .sweep { animation: sweep ${revealMs}ms linear forwards }
   @keyframes sweep { to { transform: translateY(${distance}px) } }
 
@@ -959,7 +960,7 @@ function frameCss(frameCount, distance, revealMs) {
   @keyframes release { to { --hold: 0ms } }
   .island-frame + .island-frame .surface > * { transition: display var(--hold) allow-discrete }
   .afterimage { animation: settle ${EXIT_MS}ms ease-in-out }
-  .erosion { transform: scale(1.3); animation: erode ${ERODE_MS}ms ease-out }
+  .erosion { transform: scale(1.3); animation: erode ${ERODE_MS}ms cubic-bezier(.18,.68,.55,1) }
   .orion { animation: scatter ${EXIT_MS}ms ease-in }
   .beacon { animation: shimmer ${SHIMMER_MS}ms step-end var(--delay) 3 }
   .beacon .cross { opacity: var(--cross) }
@@ -974,7 +975,7 @@ function frameCss(frameCount, distance, revealMs) {
     80%, 100% { opacity: 0 }
   }
   @keyframes erode {
-    from { transform: scale(.15) }
+    from { transform: scale(0) }
   }
   @keyframes shimmer {
     0%, 100% { --cross: 1; --peak: 0; --rays: 0 }
@@ -1007,6 +1008,9 @@ function renderSweep(width, height, distance, artX) {
   // give way to the original colours first on the side nearest the viewer.
   const arcRadius = (radius ** 2 + FADE_DEPTH ** 2) / (2 * FADE_DEPTH);
   const arcY = FADE_DEPTH - SWEEP_TAIL - arcRadius;
+  // Chrome can paint SVG time zero on return before the CSS gate catches
+  // up. Cover that sample with the background if the exit clock has moved.
+  // A newly armed departure still has a full clock, so the cover is clear.
   return `<defs>
   <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="-${FADE_DEPTH}" x2="0" y2="0">
     <stop stop-color="${PALETTE.bg}" stop-opacity="0"/>
@@ -1039,14 +1043,19 @@ function renderSweep(width, height, distance, artX) {
     </g>
   </mask>
 </defs>
-<g class="gate"><g class="intro" opacity="0">
-  <g mask="url(#ink)" style="mix-blend-mode:screen">
-    <rect width="${width}" height="${height}" fill="url(#tint)" mask="url(#shine)"/>
+<g class="gate">
+  <g class="intro" opacity="0">
+    <g mask="url(#ink)" style="mix-blend-mode:screen">
+      <rect width="${width}" height="${height}" fill="url(#tint)" mask="url(#shine)"/>
+    </g>
+    <g transform="skewY(-${SWEEP_ANGLE})">
+      <rect class="sweep" y="-${FADE_DEPTH}" width="${width}" height="${distance + FADE_DEPTH}" fill="url(#shade)"/>
+    </g>
   </g>
-  <g transform="skewY(-${SWEEP_ANGLE})">
-    <rect class="sweep" y="-${FADE_DEPTH}" width="${width}" height="${distance + FADE_DEPTH}" fill="url(#shade)"/>
-  </g>
-</g></g>`;
+  <rect class="rewind" width="100%" height="100%" fill="${PALETTE.bg}" opacity="0" visibility="hidden">
+    <set attributeName="visibility" to="visible" dur="1ms"/>
+  </rect>
+</g>`;
 }
 
 // The mask moves continuously while the globe rotates in steps. Only

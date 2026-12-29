@@ -66,16 +66,24 @@ the image on return. The SVG can't see the click or count navigations.
 Chrome rewinds CSS keyframes on a clone while a running transition keeps
 its progress. Two countdowns use that difference to choose the animation.
 
-- On first display, `--wave-left` counts down from 420 to 1 over three
+- On first display, `--wave-left` counts down from 560 to 1 over four
   planet frames. `--exit-left` starts at zero. CSS clamps their difference
   to an opacity between zero and one.
-- At 420 ms, `arm` sets `--exit-left` to 480. The inner group's stepped
-  opacity transition holds the current choice for the remaining 980 ms
-  of the sweep. Keep the clocks on the parent and the opacity on the
-  child so the browser can transition between the two states.
+- At 560 ms, when Orion would have faded, `arm` sets `--exit-left` to 620.
+  The inner group's stepped opacity transition holds the current choice
+  for the remaining 840 ms of the sweep. Keep the clocks on the parent and
+  the opacity on the child so the browser can transition between the two states.
 - A rewind cancels that hold and starts the exit countdown. Its 60 ms
   lead hides the wave during the peel. On a quick return, the wave
   restarts while the exit countdown has already advanced.
+
+On return, Chrome can paint the SVG at time zero while CSS still shows
+the peel. A 1 ms SVG `<set>` covers that sample with the terminal background
+if the exit countdown has advanced. It has no effect if the browser skips
+that sample or the countdown is still full, as it is on departure.
+The opening starts at zero radius to keep the belt hidden even if Chrome
+suspended the image before the countdown moved. In that case the intact
+planet can briefly reappear.
 
 When Chrome rewinds the planet, a discrete `display` transition keeps
 the outgoing frame visible for 210 ms as the opening expands from Orion's
@@ -95,7 +103,7 @@ Dimmer, stationary dots and crosses fill the sky behind the globe. A third
 of them take their tint from the planet. The rest use the outer sky's blue.
 On a slow tab switch the rotating planet returns by 700 ms. The gutter
 and profile text stay visible.
-This is a timing heuristic. Leaving in the first 420 ms can replay the wave.
+This is a timing heuristic. Leaving in the first 560 ms can replay the wave.
 If the browser suspends the image or keeps playing without a rewind, it
 can skip the peel. A fresh SVG gets its own reveal.
 
@@ -106,7 +114,8 @@ Chrome can suspend the copied image until the next paint. Resize the window
 if it pauses. The profile text should stay legible throughout the peel.
 To check the return, remove the image during the peel and insert a new
 `<img>` with the same URL. Check both a quick return and one after a few
-seconds. The sweep should start at the prompt in both cases.
+seconds. Inspect the first frames of a screen recording for a glimpse
+of Orion before the sweep starts at the prompt.
 
 Stars use the portfolio's seed so their positions stay fixed between renders.
 The renderer samples more points near the planet and checks the distance from
