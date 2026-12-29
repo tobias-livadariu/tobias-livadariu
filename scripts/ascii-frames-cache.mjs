@@ -3,12 +3,12 @@
  *
  * Turning the source spritesheet into ASCII needs a browser to rasterize and
  * sample pixels, which is the only reason this repository would depend on
- * playwright. The frames are fully determined by the source atlas plus the
- * tuning profile, so they are built once, committed, and replayed by every
+ * playwright. The atlas, projection, grid and profile determine the
+ * frames, so they are built once, committed, and replayed by every
  * later render. That keeps the daily refresh a dependency-free Node script.
  *
  * Rebuild with `npm run build:frames` after changing the source art, the
- * atlas, or STATIC_ASCII_PROFILES. See scripts/README.md.
+ * atlas, projection, or STATIC_ASCII_PROFILES. See scripts/README.md.
  */
 import crypto from "node:crypto";
 
@@ -22,6 +22,7 @@ export const ASCII_FRAMES_CACHE_PATH = "assets/generated/island-ascii-frames.jso
 export function fingerprintFrameInputs({
   imageBuffer,
   atlasText,
+  projection,
   profile,
   columns,
   rows,
@@ -31,6 +32,7 @@ export function fingerprintFrameInputs({
     .createHash("sha256")
     .update(imageBuffer)
     .update(atlasText)
+    .update(projection)
     .update(JSON.stringify(profile))
     .update(`${columns}x${rows}:${flipX ? "flip" : "noflip"}`)
     .digest("hex");

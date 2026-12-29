@@ -1,16 +1,20 @@
-/**
- * Static image-to-ASCII tuning knobs.
- *
- * This is intentionally the same modalHeaderPlanet profile used by
- * portfolio-v3. Keep the values in sync with STATIC_ASCII_PROFILES in
- * src/modals/components/ascii-image-profiles.ts when tuning either planet.
- * The portrait-only profile is omitted because this repository renders only
- * the animated header planet.
- */
+// Same island palette and axial tilt as the portfolio About header.
+// The original raster tuning below remains available without globe.
 export const STATIC_ASCII_PROFILES = {
   modalHeaderPlanet: {
     // Stable profile name. Changing it identifies a new visual treatment.
-    id: "modal-header-planet-v2",
+    id: "tilted-islands-v1",
+    globe: {
+      samplesPerAxis: 5,
+      tilt: 14,
+      elevation: 21,
+      glint: 1,
+      terrain: [0xc8d45d, 0x283540, 0x63ab3f, 0x2f5753],
+      cloud: [0xdfe0e8, 0x404973, 0xa3a7c2, 0x686f99],
+      sea: [0x273047, 0x36547b, 0x4ca9c9, 0x93f3cd, 0xc7ffeb],
+      land: [0x333e48, 0x508064, 0x8dc955, 0xe5f169, 0xffffb8],
+      vapor: [0x3c446b, 0x626f93, 0x939fbc, 0xdde2f1, 0xf3f8ff],
+    },
     raster: {
       // Samples every output glyph on this N-by-N grid before averaging.
       samplesPerAxis: 2,

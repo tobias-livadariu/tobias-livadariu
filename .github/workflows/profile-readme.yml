@@ -7,6 +7,7 @@ on:
   push:
     paths:
       - "scripts/render-profile-readme.mjs"
+      - "scripts/ascii-globe.mjs"
       - "scripts/ascii-image-pipeline.mjs"
       - "scripts/ascii-image-profiles.mjs"
       - "scripts/profile-readme.config.mjs"

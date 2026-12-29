@@ -1,3 +1,9 @@
+import {
+  centreStrip,
+  createGlobe,
+  STRIP_HEIGHT,
+  STRIP_WIDTH,
+} from "./ascii-globe.mjs";
 
 export const TRANSPARENT_CELL = { char: " ", color: "transparent" };
 
@@ -632,6 +638,26 @@ export async function imageAtlasToAsciiFrames({
   rows,
   profile,
 }) {
+  if (profile.globe) {
+    const strips = await sampleFrames(
+      imageBuffer,
+      sources.map(centreStrip),
+      STRIP_WIDTH,
+      STRIP_HEIGHT,
+      { raster: { ...profile.raster, samplesPerAxis: 1 } },
+    );
+    const render = createGlobe(
+      strips,
+      profile.globe,
+      columns,
+      rows,
+      profile.quantization.ramp,
+      profile.color.levels,
+      profile.globe.samplesPerAxis,
+    );
+    return strips.map((_, index) => render(index));
+  }
+
   const sampledFrames = await sampleFrames(
     imageBuffer,
     sources,
@@ -646,5 +672,11 @@ export async function imageAtlasToAsciiFrames({
 }
 
 export function flipFrameHorizontally(frame) {
-  return frame.map((row) => [...row].reverse());
+  return frame.map((row) =>
+    [...row].reverse().map((cell) => {
+      if (cell.char === "/") return { ...cell, char: "\\" };
+      if (cell.char === "\\") return { ...cell, char: "/" };
+      return cell;
+    }),
+  );
 }

@@ -15,8 +15,8 @@ while the part running daily in CI needs nothing but Node.
 | **Rebuild font** | `npm run build:font` | `pyftsubset` | only when the typeface changes |
 
 Turning the island spritesheet into coloured ASCII means rasterizing and sampling
-pixels, which needs a real browser. Those frames depend only on the source atlas
-and the tuning profile, so they are built once and committed to
+pixels, which needs a real browser. The atlas, projection, grid and tuning
+profile determine the frames. They are built once and committed to
 `assets/generated/island-ascii-frames.json`. Every later render replays that
 cache. This is why `playwright-core` is a **devDependency** and why the workflow
 has no install step.
@@ -24,6 +24,7 @@ has no install step.
 ## Rebuild the frames after changing any of these
 
 - `assets/source/islands-1.png` or `assets/source/islands-1.json`
+- the projection in `scripts/ascii-globe.mjs`
 - `STATIC_ASCII_PROFILES` in `ascii-image-profiles.mjs`
 - the island grid size or `ISLAND_FLIP_X` in `render-profile-readme.mjs`
 
@@ -40,6 +41,24 @@ rebuild fails the workflow instead of shipping stale art.
 The rebuild launches Chrome through `playwright-core`, which ships no browsers of
 its own. It uses your installed Chrome by default; override with
 `PROFILE_ASCII_BROWSER_EXECUTABLE` or `PROFILE_ASCII_BROWSER_CHANNEL`.
+
+## Tilted globe
+
+The sprite already includes lighting. Take the central eight columns of
+each 100 px frame and use the palette to label sea, land and clouds.
+Joining those strips gives an approximate 400 × 100 map. The source hides
+the terrain under clouds, so revealed gaps use the sea colour.
+
+The globe turns under a fixed light. Each character samples a 5 × 5 grid
+on a sphere tilted 14° and viewed from 21° above the equator. A second
+sphere at 1.033 times the radius carries the clouds. For each surface
+sample, trace toward the light to find the cloud casting a shadow there.
+Only longitude changes between frames. The portfolio About header uses
+the same palette and projection with 3 × 3 samples on a smaller grid.
+
+The two repositories build independently. When changing the geometry or
+island colours, compare with `portfolio-v3/src/modals/components/ascii-globe.ts`.
+Check the final frame against the first and look at both mirrored coastlines.
 
 ## Animation
 
@@ -159,18 +178,18 @@ Two knobs in `ascii-image-profiles.mjs` control this, and they do different jobs
   move it, and starts a new run when any channel runs out of acceptable values.
   Spaces need no colour and still occupy their full width.
 
-On the current atlas the largest channel difference per visible cell averages
-4.13 and peaks at 8 out of 255. All 108,750 character positions are preserved.
+On the tilted globe the largest channel difference per visible cell averages
+5.02 and peaks at 8 out of 255. Merging preserves all 108,750 character positions.
 
 ### Things that were measured and rejected
 
-Do not spend time re-deriving these:
+The palette and CSS measurements below used the original raster conversion.
 
 - **A better colour palette (median cut).** Going from 2,595 colours to 257 cut
   run count by only 3% while pushing peak error to 46/255. Runs break because of
   *spatial* variation from the dithering, not because the palette is large.
-- **`<use>` to share repeated rows.** There are none. All 1,450 island rows are
-  distinct, and 0% of rows match between consecutive frames.
+- **`<use>` to share repeated rows.** The tilted globe still has 1,424 distinct
+  rows out of 1,450 after merging neighbouring colours.
 - **Swapping `fill="#rrggbb"` for CSS classes.** Cuts 100 KB of raw size and
   makes the gzipped file *bigger* (125.1 KB to 126.0 KB). gzip already replaces
   each repeated fill with a back-reference; the stylesheet adds thousands of

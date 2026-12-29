@@ -254,13 +254,15 @@ async function readFrameCache() {
 
 async function loadIslandFrames(columns, rows) {
   const profile = STATIC_ASCII_PROFILES.modalHeaderPlanet;
-  const [imageBuffer, atlasText] = await Promise.all([
+  const [imageBuffer, atlasText, projection] = await Promise.all([
     fs.readFile(ISLAND_PNG_PATH),
     fs.readFile(ISLAND_JSON_PATH, "utf8"),
+    fs.readFile(path.join(__dirname, "ascii-globe.mjs"), "utf8"),
   ]);
   const fingerprint = fingerprintFrameInputs({
     imageBuffer,
     atlasText,
+    projection,
     profile,
     columns,
     rows,
