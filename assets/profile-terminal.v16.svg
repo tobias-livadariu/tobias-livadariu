@@ -25,17 +25,22 @@ svg {
 .island-frame + .island-frame { --rows: none }
 .surface > *, .sketch > * { display: var(--rows, inline) }
 @media (prefers-reduced-motion: no-preference) {
-  @property --wave-left { syntax: "&lt;number&gt;"; inherits: false; initial-value: 0 }
-  @property --exit-left { syntax: "&lt;number&gt;"; inherits: false; initial-value: 0 }
-  svg { --armed: 0; --exit-duration: 1460ms; animation: arm 1400ms step-end forwards }
-  @keyframes arm { to { --armed: 1460; --exit-duration: 0ms } }
-  @keyframes countdown { from { --wave-left: 1400 } to { --wave-left: 1 } }
-  .intro, .departure {
+  @property --wave-left { syntax: "&lt;number&gt;"; inherits: true; initial-value: 0 }
+  @property --exit-left { syntax: "&lt;number&gt;"; inherits: true; initial-value: 0 }
+  svg { --armed: 0; --exit-duration: 480ms; animation: arm 420ms step-end forwards }
+  @keyframes arm { to { --armed: 480; --exit-duration: 0ms } }
+  @keyframes countdown {
+    from { --wave-left: 420; --hold-choice: none }
+    to { --wave-left: 1; --hold-choice: none }
+  }
+  .gate {
+    --hold-choice: opacity 980ms step-end;
     --wave-left: 0;
     --exit-left: var(--armed);
     transition: --exit-left var(--exit-duration) linear;
-    animation: countdown 1400ms linear;
+    animation: countdown 420ms linear;
   }
+  .intro, .departure { transition: var(--hold-choice, none) }
   .intro { opacity: calc(var(--wave-left) - var(--exit-left)) }
   .departure { opacity: calc(1 + var(--exit-left) - var(--wave-left)) }
   .sweep { animation: sweep 1400ms linear forwards }
@@ -165,14 +170,14 @@ svg {
 <text x="104" y="610">               <tspan fill="#293a52">;iii;</tspan><tspan fill="#3a426b">ri</tspan><tspan fill="#313a5a">i;iiiiiiiii</tspan><tspan fill="#32426b">iiir</tspan><tspan fill="#313a5a">iiiiiiiii---</tspan><tspan fill="#314262">----</tspan><tspan fill="#313a52">iii;i;i               </tspan></text>
 <text x="104" y="631">                  <tspan fill="#293a4a">;iii;i</tspan><tspan fill="#32425b">iiii</tspan><tspan fill="#313a52">;;i;i;iii;i;iiiii;i;ii;i;i;i                   </tspan></text>
 <text x="104" y="652">                       <tspan fill="#29424a">i;iiii;i;i;i;;i;ir</tspan><tspan fill="#63735a">22</tspan><tspan fill="#425252">r</tspan><tspan fill="#293a52">i;i;i;</tspan><tspan fill="#314263">i                        </tspan></text>
-</g><g class="intro sketch" opacity="0" fill="#51c7da" mask="url(#arc)">
+</g><g class="gate"><g class="intro sketch" opacity="0" fill="#51c7da" mask="url(#arc)">
 <path fill="#0d1117" d="M320 48h168v21H320ZM256 69h288v21H256ZM224 90h352v21H224ZM200 111h400v21H200ZM176 132h448v21H176Z"/>
 <text x="320" y="64">.:::::::----------.::</text>
 <text x="256" y="85">.+\.:.:--::::+++********+--:.:./****</text>
 <text x="224" y="106">++\:...:\+++::::++++---+++***+++---:::--+*::</text>
 <text x="200" y="127">.::-\..::\:::::::::::::::::::--::::+++++--:::::+--</text>
 <text x="176" y="148">+\..::.:::\\---::-----+/:::::::------+*+********-++**++/</text>
-</g>
+</g></g>
 </g>
 <g class="island-frame" style="--frame:f1">
 <g class="surface">
@@ -206,7 +211,7 @@ svg {
 <text x="104" y="610">               <tspan fill="#293a4a">ii</tspan><tspan fill="#32425b">iri</tspan><tspan fill="#3a4a73">rrrs</tspan><tspan fill="#313a5a">i;ii</tspan><tspan fill="#324263">ii</tspan><tspan fill="#313a5a">;i;i;iiiiiiiiiiiiiiii----iii;</tspan><tspan fill="#3a426b">r               </tspan></text>
 <text x="104" y="631">                  <tspan fill="#293a4a">i;iiii;</tspan><tspan fill="#39426b">ri</tspan><tspan fill="#313a5b">ii</tspan><tspan fill="#313a52">ii;i;i;;i;;iiiiiiii;i;i;i;i                   </tspan></text>
 <text x="104" y="652">                       <tspan fill="#293a42">;iii;i;</tspan><tspan fill="#314252">iiii;ii;ii;i</tspan><tspan fill="#4a6b52">A</tspan><tspan fill="#63735a">2</tspan><tspan fill="#3a4a52">i</tspan><tspan fill="#293a52">i</tspan><tspan fill="#424a52">si</tspan><tspan fill="#293a52">i;i                        </tspan></text>
-</g><g class="intro sketch" opacity="0" fill="#51c7da" mask="url(#arc)">
+</g><g class="gate"><g class="intro sketch" opacity="0" fill="#51c7da" mask="url(#arc)">
 <path fill="#0d1117" d="M320 48h168v21H320ZM256 69h288v21H256ZM224 90h352v21H224ZM200 111h400v21H200ZM176 132h448v21H176ZM160 153h480v21H160ZM144 174h512v21H144ZM136 195h528v21H136ZM128 216h552v21H128ZM112 237h576v21H112ZM112 258h584v21H112ZM104 279h592v21H104ZM104 300h600v21H104ZM104 321h600v21H104ZM104 342h600v21H104Z"/>
 <text x="320" y="64">\+::::::--/------.-..</text>
 <text x="256" y="85">...:.::--:::::++*******+------....::</text>
@@ -223,7 +228,7 @@ svg {
 <text x="104" y="316">.......:::-/..\+***********+*************************************+\::\++:::</text>
 <text x="104" y="337">.........:+//:://-+******::*****************************+********\:::**::+:</text>
 <text x="104" y="358">........\|+++::::::/**--:++******************************++****\::::+++::::</text>
-</g>
+</g></g>
 </g>
 <g class="island-frame" style="--frame:f2">
 <g class="surface">
@@ -257,7 +262,7 @@ svg {
 <text x="104" y="610">               <tspan fill="#313a52">i</tspan><tspan fill="#4a5a6b">X</tspan><tspan fill="#314252">i</tspan><tspan fill="#3a4273">rrrrrsss</tspan><tspan fill="#394262">i;ii</tspan><tspan fill="#3a4273">irsrsrs</tspan><tspan fill="#3a4263">i</tspan><tspan fill="#313a52">iiiiiiiiiiiiiiii--iii</tspan><tspan fill="#3a4263">i               </tspan></text>
 <text x="104" y="631">                  <tspan fill="#293a42">ii</tspan><tspan fill="#323a5b">iiiiiii</tspan><tspan fill="#424a7b">sr</tspan><tspan fill="#314263">i</tspan><tspan fill="#293a52">iiiiiii;i;i;i;iiii;i;;;i;i                   </tspan></text>
 <text x="104" y="652">                       <tspan fill="#293a42">iii</tspan><tspan fill="#3a426b">i</tspan><tspan fill="#313a52">ii;iii</tspan><tspan fill="#3a426b">i</tspan><tspan fill="#314252">i;i;i;i;irii</tspan><tspan fill="#426352">X</tspan><tspan fill="#31424a">ii;</tspan><tspan fill="#293152">i                        </tspan></text>
-</g><g class="intro sketch" opacity="0" fill="#51c7da" mask="url(#arc)">
+</g><g class="gate"><g class="intro sketch" opacity="0" fill="#51c7da" mask="url(#arc)">
 <path fill="#0d1117" d="M320 48h168v21H320ZM256 69h288v21H256ZM224 90h352v21H224ZM200 111h400v21H200ZM176 132h448v21H176ZM160 153h480v21H160ZM144 174h512v21H144ZM136 195h528v21H136ZM128 216h552v21H128ZM112 237h576v21H112ZM112 258h584v21H112ZM104 279h592v21H104ZM104 300h600v21H104ZM104 321h600v21H104ZM104 342h600v21H104ZM104 363h600v21H104ZM104 384h600v21H104ZM104 405h600v21H104ZM104 426h592v21H104ZM112 447h576v21H112ZM120 468h560v21H120ZM128 489h544v21H128ZM144 510h512v21H144ZM160 531h488v21H160Z"/>
 <text x="320" y="64">.|+:\-------//-----..</text>
 <text x="256" y="85">----/.\--:::+*************+------::+</text>
@@ -283,7 +288,7 @@ svg {
 <text x="128" y="505">.........../--++++++++::::::::::::--------+++::::::::::::+++++--\.\+</text>
 <text x="144" y="526">...........------+-+++++++++++++::::::::++++++++++:::++------..:</text>
 <text x="160" y="547">..............----------::::::::::::::::::::--:::---:|.......</text>
-</g>
+</g></g>
 </g>
 <g class="island-frame" style="--frame:f3">
 <g class="surface">
@@ -317,7 +322,7 @@ svg {
 <text x="104" y="610">               <tspan fill="#63ad52">/</tspan><tspan fill="#313a5a">i</tspan><tspan fill="#5a735a">A</tspan><tspan fill="#6b7b63">5</tspan><tspan fill="#5a6b73">A</tspan><tspan fill="#394262">iii</tspan><tspan fill="#3a426b">ir</tspan><tspan fill="#313a62">iiii</tspan><tspan fill="#313a52">iii;i</tspan><tspan fill="#324263">ii</tspan><tspan fill="#424a7b">rsrs</tspan><tspan fill="#3a4263">i</tspan><tspan fill="#313a52">iiiiiiiiii;i;i;iiii               </tspan></text>
 <text x="104" y="631">                  <tspan fill="#293a4a">i</tspan><tspan fill="#6b7b4a">2</tspan><tspan fill="#5a6373">A</tspan><tspan fill="#313a5a">i</tspan><tspan fill="#424a73">ssrrrirssrr</tspan><tspan fill="#313a52">i;iiiiii;i;;i;ii\-ii;i;                   </tspan></text>
 <text x="104" y="652">                       <tspan fill="#313a52">iii</tspan><tspan fill="#424a73">sr</tspan><tspan fill="#3a4263">ii</tspan><tspan fill="#293a52">iiii</tspan><tspan fill="#3a4263">r</tspan><tspan fill="#313a52">;i;;i;i;ii;i;i</tspan><tspan fill="#8c9c63">\</tspan><tspan fill="#bdce6b">B                        </tspan></text>
-</g><g class="intro sketch" opacity="0" fill="#51c7da" mask="url(#arc)">
+</g><g class="gate"><g class="intro sketch" opacity="0" fill="#51c7da" mask="url(#arc)">
 <path fill="#0d1117" d="M176 132h448v21H176ZM160 153h480v21H160ZM144 174h512v21H144ZM136 195h528v21H136ZM128 216h552v21H128ZM112 237h576v21H112ZM112 258h584v21H112ZM104 279h592v21H104ZM104 300h600v21H104ZM104 321h600v21H104ZM104 342h600v21H104ZM104 363h600v21H104ZM104 384h600v21H104ZM104 405h600v21H104ZM104 426h592v21H104ZM112 447h576v21H112ZM120 468h560v21H120ZM128 489h544v21H128ZM144 510h512v21H144ZM160 531h488v21H160ZM176 552h456v21H176ZM192 573h416v21H192ZM224 594h360v21H224ZM248 615h304v21H248ZM288 636h224v21H288Z"/>
 <text x="176" y="148">.....--.::\-:+++++::::\*+********-+-+++:+:::::::::::/+::</text>
 <text x="160" y="169">.....\-----\\+-+:::::-+*********************++--::::::::+/:*</text>
@@ -344,7 +349,7 @@ svg {
 <text x="224" y="610">/.:::........................................</text>
 <text x="248" y="631">.::............................\-.....</text>
 <text x="288" y="652">..........................\+</text>
-</g>
+</g></g>
 </g>
 <g class="island-frame" style="--frame:f4">
 <g class="surface">
@@ -378,7 +383,7 @@ svg {
 <text x="104" y="610">               <tspan fill="#294242">;</tspan><tspan fill="#3a4a63">s</tspan><tspan fill="#42635a">-</tspan><tspan fill="#314252">--iiiii;iiii;</tspan><tspan fill="#323a63">ii</tspan><tspan fill="#424a73">rrrrrr</tspan><tspan fill="#425b84">XX</tspan><tspan fill="#4a7394">2</tspan><tspan fill="#3a5273">s</tspan><tspan fill="#426b8c">X2</tspan><tspan fill="#42527b">srr</tspan><tspan fill="#394263">iiii</tspan><tspan fill="#313a52">ii;i;i;i               </tspan></text>
 <text x="104" y="631">                  <tspan fill="#6bbd5a">S</tspan><tspan fill="#527373">2</tspan><tspan fill="#8c9c73">-</tspan><tspan fill="#3a4a52">r</tspan><tspan fill="#636b73">A</tspan><tspan fill="#4a5273">X</tspan><tspan fill="#313a5a">;</tspan><tspan fill="#3a426b">rir</tspan><tspan fill="#424a73">ssri</tspan><tspan fill="#314262">iii</tspan><tspan fill="#313a52">i;ii</tspan><tspan fill="#313a62">iiiiii</tspan><tspan fill="#313a52">iiii\-i;i;i                   </tspan></text>
 <text x="104" y="652">                       <tspan fill="#293a4a">ii;ii</tspan><tspan fill="#3a426b">iri</tspan><tspan fill="#313a52">i</tspan><tspan fill="#3a4a73">r</tspan><tspan fill="#32425b">iiiii</tspan><tspan fill="#313a52">i;i;i;i;i;i</tspan><tspan fill="#8c9c5a">\</tspan><tspan fill="#bdc56b">B                        </tspan></text>
-</g><g class="intro sketch" opacity="0" fill="#51c7da" mask="url(#arc)">
+</g><g class="gate"><g class="intro sketch" opacity="0" fill="#51c7da" mask="url(#arc)">
 <path fill="#0d1117" d="M104 300h600v21H104ZM104 321h600v21H104ZM104 342h600v21H104ZM104 363h600v21H104ZM104 384h600v21H104ZM104 405h600v21H104ZM104 426h592v21H104ZM112 447h576v21H112ZM120 468h560v21H120ZM128 489h544v21H128ZM144 510h512v21H144ZM160 531h488v21H160ZM176 552h456v21H176ZM192 573h416v21H192ZM224 594h360v21H224ZM248 615h304v21H248ZM288 636h224v21H288Z"/>
 <text x="104" y="316">.....//+++++:::::::::.:---+****************************************+/*+::::</text>
 <text x="104" y="337">....../--/+++::::::++-:..\::+**************************************:++:::++</text>
@@ -397,7 +402,7 @@ svg {
 <text x="224" y="610">..---...................:::.::...............</text>
 <text x="248" y="631">+:-.::.........................\-.....</text>
 <text x="288" y="652">..........................\+</text>
-</g>
+</g></g>
 </g>
 <g class="island-frame" style="--frame:f5">
 <g class="surface">
@@ -431,7 +436,7 @@ svg {
 <text x="104" y="610">               <tspan fill="#293a52">i;iiiiiiiiiiii;i;</tspan><tspan fill="#324263">ii</tspan><tspan fill="#424a7b">rrrrrrrrrrrrrrrrrr</tspan><tspan fill="#394262">iii</tspan><tspan fill="#293a52">;i;i;               </tspan></text>
 <text x="104" y="631">                  <tspan fill="#3a634a">XAAX</tspan><tspan fill="#425a5a">s</tspan><tspan fill="#636b63">A</tspan><tspan fill="#4a5263">s</tspan><tspan fill="#636b63">A</tspan><tspan fill="#42526b">s</tspan><tspan fill="#313a5a">iiiii</tspan><tspan fill="#39426b">iii;i</tspan><tspan fill="#313a5a">i;i;i;iiiiiiii;i;i;                   </tspan></text>
 <text x="104" y="652">                       <tspan fill="#3a425a">i</tspan><tspan fill="#293a4a">ii</tspan><tspan fill="#39424a">ii</tspan><tspan fill="#424a73">rrrrrsrrrr</tspan><tspan fill="#3a4263">iiri</tspan><tspan fill="#313a52">ii;;i</tspan><tspan fill="#3a4a6b">ri</tspan><tspan fill="#293a42">i;                        </tspan></text>
-</g><g class="intro sketch" opacity="0" fill="#51c7da" mask="url(#arc)">
+</g><g class="gate"><g class="intro sketch" opacity="0" fill="#51c7da" mask="url(#arc)">
 <path fill="#0d1117" d="M144 510h512v21H144ZM160 531h488v21H160ZM176 552h456v21H176ZM192 573h416v21H192ZM224 594h360v21H224ZM248 615h304v21H248ZM288 636h224v21H288Z"/>
 <text x="144" y="526">................./-+++++::::::::::::::::::::::::+++++:::::::....</text>
 <text x="160" y="547">................--//+++++++++:+::::+:+++++:::::::::::::.:++..</text>
@@ -440,7 +445,7 @@ svg {
 <text x="224" y="610">.............................................</text>
 <text x="248" y="631">::::.:.:..............................</text>
 <text x="288" y="652">............................</text>
-</g>
+</g></g>
 </g>
 <g class="island-frame" style="--frame:f6">
 <g class="surface">
@@ -1948,7 +1953,7 @@ svg {
     <g transform="translate(404 353)"><circle class="erosion" r="300" fill="url(#edge)"/></g>
   </mask>
 </defs>
-<g class="departure" opacity="0">
+<g class="gate"><g class="departure" opacity="0">
   <g class="afterimage" opacity="0" mask="url(#dissolve)">
     <rect x="104" y="48" width="600" height="609" fill="#0d1117"/>
     <g class="orion" transform="translate(400 358)">
@@ -1999,7 +2004,7 @@ svg {
 <text x="8" y="101" fill="rgb(126,208,208)">.</text>
 </g>
   </g>
-</g>
+</g></g>
 <text class="star" x="608" y="627" fill="#5a6a85">.</text>
 <g class="star spark" transform="translate(728 295)" fill="#5a6a85" style="--period:3587ms;--delay:-1099ms">
 <text class="point" y="-4" opacity="1">.</text>
@@ -2093,7 +2098,7 @@ svg {
 <text class="cross" opacity="0">+</text>
 <text class="peak" y="4" opacity="0">*</text>
 </g>
-<g class="intro" opacity="0" fill="#51c7da" mask="url(#arc)">
+<g class="gate"><g class="intro" opacity="0" fill="#51c7da" mask="url(#arc)">
 <path fill="#0d1117" d="M608 615h8v21h-8ZM728 279h8v21h-8ZM536 27h8v21h-8ZM72 69h8v21h-8ZM112 69h8v21h-8ZM616 48h8v21h-8ZM712 237h8v21h-8ZM640 615h8v21h-8ZM688 153h8v21h-8ZM648 111h8v21h-8ZM696 195h8v21h-8ZM224 48h8v21h-8ZM72 300h8v21h-8ZM104 510h8v21h-8ZM128 594h8v21h-8ZM96 594h8v21h-8ZM160 90h8v21h-8ZM672 573h8v21h-8ZM728 321h8v21h-8ZM72 468h8v21h-8ZM568 48h8v21h-8ZM72 405h8v21h-8ZM96 636h8v21h-8ZM88 195h8v21h-8ZM80 258h8v21h-8ZM688 510h8v21h-8ZM88 552h8v21h-8ZM704 573h8v21h-8ZM184 615h8v21h-8Z"/>
 <text x="608" y="627">.</text>
 <text x="728" y="295">+</text>
@@ -2124,7 +2129,7 @@ svg {
 <text x="88" y="568">+</text>
 <text x="704" y="585">.</text>
 <text x="184" y="631">+</text>
-</g>
+</g></g>
 <g id="terminal"><text class="gutter" x="8" y="22"><tspan fill="#e3cf65">#</tspan><tspan fill="#e3cf65">  1</tspan><tspan fill="#e3cf65">|</tspan></text><text x="64" y="22"><tspan fill="#76c5a4">@</tspan><tspan fill="#51c7da">repos/tobias-livadariu</tspan> <tspan fill="#5e6173">|</tspan> <tspan fill="#e3cf65">main</tspan> <tspan fill="#fdad5d">m</tspan><tspan fill="#af98e6">u</tspan></text><text class="gutter" x="8" y="43"><tspan fill="#fdad5d">#</tspan><tspan fill="#fdad5d">  2</tspan><tspan fill="#fdad5d">|</tspan></text><text x="64" y="43"><tspan fill="#727169">% </tspan><tspan fill="#dcd7ba">tobifetch</tspan></text><text class="gutter" x="8" y="64"><tspan fill="#fb7da7">#</tspan><tspan fill="#fb7da7">  3</tspan><tspan fill="#fb7da7">|</tspan></text><text class="gutter" x="8" y="85"><tspan fill="#af98e6">#</tspan><tspan fill="#af98e6">  4</tspan><tspan fill="#af98e6">|</tspan></text><text class="gutter" x="8" y="106"><tspan fill="#51c7da">#</tspan><tspan fill="#51c7da">  5</tspan><tspan fill="#51c7da">|</tspan></text><text class="gutter" x="8" y="127"><tspan fill="#76c5a4">#</tspan><tspan fill="#76c5a4">  6</tspan><tspan fill="#76c5a4">|</tspan></text><text class="gutter" x="8" y="148"><tspan fill="#e3cf65">#</tspan><tspan fill="#e3cf65">  7</tspan><tspan fill="#e3cf65">|</tspan></text><text class="gutter" x="8" y="169"><tspan fill="#fdad5d">#</tspan><tspan fill="#fdad5d">  8</tspan><tspan fill="#fdad5d">|</tspan></text><text class="gutter" x="8" y="190"><tspan fill="#fb7da7">#</tspan><tspan fill="#fb7da7">  9</tspan><tspan fill="#fb7da7">|</tspan></text><text class="gutter" x="8" y="211"><tspan fill="#af98e6">#</tspan><tspan fill="#af98e6"> 10</tspan><tspan fill="#af98e6">|</tspan></text><text class="gutter" x="8" y="232"><tspan fill="#51c7da">#</tspan><tspan fill="#51c7da"> 11</tspan><tspan fill="#51c7da">|</tspan></text><text class="gutter" x="8" y="253"><tspan fill="#76c5a4">#</tspan><tspan fill="#76c5a4"> 12</tspan><tspan fill="#76c5a4">|</tspan></text><text class="gutter" x="8" y="274"><tspan fill="#e3cf65">#</tspan><tspan fill="#e3cf65"> 13</tspan><tspan fill="#e3cf65">|</tspan></text><text class="gutter" x="8" y="295"><tspan fill="#fdad5d">#</tspan><tspan fill="#fdad5d"> 14</tspan><tspan fill="#fdad5d">|</tspan></text><text class="gutter" x="8" y="316"><tspan fill="#fb7da7">#</tspan><tspan fill="#fb7da7"> 15</tspan><tspan fill="#fb7da7">|</tspan></text><text class="gutter" x="8" y="337"><tspan fill="#af98e6">#</tspan><tspan fill="#af98e6"> 16</tspan><tspan fill="#af98e6">|</tspan></text><text class="gutter" x="8" y="358"><tspan fill="#51c7da">#</tspan><tspan fill="#51c7da"> 17</tspan><tspan fill="#51c7da">|</tspan></text><text class="gutter" x="8" y="379"><tspan fill="#76c5a4">#</tspan><tspan fill="#76c5a4"> 18</tspan><tspan fill="#76c5a4">|</tspan></text><text class="gutter" x="8" y="400"><tspan fill="#e3cf65">#</tspan><tspan fill="#e3cf65"> 19</tspan><tspan fill="#e3cf65">|</tspan></text><text class="gutter" x="8" y="421"><tspan fill="#fdad5d">#</tspan><tspan fill="#fdad5d"> 20</tspan><tspan fill="#fdad5d">|</tspan></text><text class="gutter" x="8" y="442"><tspan fill="#fb7da7">#</tspan><tspan fill="#fb7da7"> 21</tspan><tspan fill="#fb7da7">|</tspan></text><text class="gutter" x="8" y="463"><tspan fill="#af98e6">#</tspan><tspan fill="#af98e6"> 22</tspan><tspan fill="#af98e6">|</tspan></text><text class="gutter" x="8" y="484"><tspan fill="#51c7da">#</tspan><tspan fill="#51c7da"> 23</tspan><tspan fill="#51c7da">|</tspan></text><text class="gutter" x="8" y="505"><tspan fill="#76c5a4">#</tspan><tspan fill="#76c5a4"> 24</tspan><tspan fill="#76c5a4">|</tspan></text><text class="gutter" x="8" y="526"><tspan fill="#e3cf65">#</tspan><tspan fill="#e3cf65"> 25</tspan><tspan fill="#e3cf65">|</tspan></text><text class="gutter" x="8" y="547"><tspan fill="#fdad5d">#</tspan><tspan fill="#fdad5d"> 26</tspan><tspan fill="#fdad5d">|</tspan></text><text class="gutter" x="8" y="568"><tspan fill="#fb7da7">#</tspan><tspan fill="#fb7da7"> 27</tspan><tspan fill="#fb7da7">|</tspan></text><text class="gutter" x="8" y="589"><tspan fill="#af98e6">#</tspan><tspan fill="#af98e6"> 28</tspan><tspan fill="#af98e6">|</tspan></text><text class="gutter" x="8" y="610"><tspan fill="#51c7da">#</tspan><tspan fill="#51c7da"> 29</tspan><tspan fill="#51c7da">|</tspan></text><text class="gutter" x="8" y="631"><tspan fill="#76c5a4">#</tspan><tspan fill="#76c5a4"> 30</tspan><tspan fill="#76c5a4">|</tspan></text><text class="gutter" x="8" y="652"><tspan fill="#e3cf65">#</tspan><tspan fill="#e3cf65"> 31</tspan><tspan fill="#e3cf65">|</tspan></text><text class="gutter" x="8" y="673"><tspan fill="#fdad5d">#</tspan><tspan fill="#fdad5d"> 32</tspan><tspan fill="#fdad5d">|</tspan></text><text x="64" y="673"><tspan fill="#51c7da">      .o.        .o8                                 .     ooo        ooooo          </tspan></text><text class="gutter" x="8" y="694"><tspan fill="#fb7da7">#</tspan><tspan fill="#fb7da7"> 33</tspan><tspan fill="#fb7da7">|</tspan></text><text x="64" y="694"><tspan fill="#51c7da">     .888.      &quot;888                               .o8     `88.       .888'          </tspan></text><text class="gutter" x="8" y="715"><tspan fill="#af98e6">#</tspan><tspan fill="#af98e6"> 34</tspan><tspan fill="#af98e6">|</tspan></text><text x="64" y="715"><tspan fill="#51c7da">    .8&quot;888.      888oooo.   .ooooo.  oooo  oooo  .o888oo    888b     d'888   .ooooo. </tspan></text><text class="gutter" x="8" y="736"><tspan fill="#51c7da">#</tspan><tspan fill="#51c7da"> 35</tspan><tspan fill="#51c7da">|</tspan></text><text x="64" y="736"><tspan fill="#51c7da">   .8' `888.     d88' `88b d88' `88b `888  `888    888      8 Y88. .P  888  d88' `88b</tspan></text><text class="gutter" x="8" y="757"><tspan fill="#76c5a4">#</tspan><tspan fill="#76c5a4"> 36</tspan><tspan fill="#76c5a4">|</tspan></text><text x="64" y="757"><tspan fill="#51c7da">  .88ooo8888.    888   888 888   888  888   888    888      8  `888'   888  888ooo888</tspan></text><text class="gutter" x="8" y="778"><tspan fill="#e3cf65">#</tspan><tspan fill="#e3cf65"> 37</tspan><tspan fill="#e3cf65">|</tspan></text><text x="64" y="778"><tspan fill="#51c7da"> .8'     `888.   888   888 888   888  888   888    888 .    8    Y     888  888    .o</tspan></text><text class="gutter" x="8" y="799"><tspan fill="#fdad5d">#</tspan><tspan fill="#fdad5d"> 38</tspan><tspan fill="#fdad5d">|</tspan></text><text x="64" y="799"><tspan fill="#51c7da">o88o     o8888o  `Y8bod8P' `Y8bod8P'  `V88V&quot;V8P'   &quot;888&quot;   o8o        o888o `Y8bod8P'</tspan></text><text class="gutter" x="8" y="820"><tspan fill="#fb7da7">#</tspan><tspan fill="#fb7da7"> 39</tspan><tspan fill="#fb7da7">|</tspan></text><text class="gutter" x="8" y="841"><tspan fill="#af98e6">#</tspan><tspan fill="#af98e6"> 40</tspan><tspan fill="#af98e6">|</tspan></text><text x="64" y="841"><tspan fill="#76c5a4">tobias@uwaterloo</tspan></text><text class="gutter" x="8" y="862"><tspan fill="#51c7da">#</tspan><tspan fill="#51c7da"> 41</tspan><tspan fill="#51c7da">|</tspan></text><text x="64" y="862"><tspan fill="#727169">----------------</tspan></text><text class="gutter" x="8" y="883"><tspan fill="#76c5a4">#</tspan><tspan fill="#76c5a4"> 42</tspan><tspan fill="#76c5a4">|</tspan></text><text x="64" y="883"><tspan fill="#e3cf65">Name:     </tspan><tspan fill="#dcd7ba">Tobias Livadariu</tspan></text><text class="gutter" x="8" y="904"><tspan fill="#e3cf65">#</tspan><tspan fill="#e3cf65"> 43</tspan><tspan fill="#e3cf65">|</tspan></text><text x="64" y="904"><tspan fill="#e3cf65">School:   </tspan><tspan fill="#dcd7ba">University of Waterloo</tspan></text><text class="gutter" x="8" y="925"><tspan fill="#fdad5d">#</tspan><tspan fill="#fdad5d"> 44</tspan><tspan fill="#fdad5d">|</tspan></text><text x="64" y="925"><tspan fill="#e3cf65">Program:  </tspan><tspan fill="#dcd7ba">Software Engineering</tspan></text><text class="gutter" x="8" y="946"><tspan fill="#fb7da7">#</tspan><tspan fill="#fb7da7"> 45</tspan><tspan fill="#fb7da7">|</tspan></text><text x="64" y="946"><tspan fill="#e3cf65">Frontend: </tspan><tspan fill="#dcd7ba">React, Redux, Tailwind, GraphQL, TypeScript, JavaScript, HTML, CSS, SCSS</tspan></text><text class="gutter" x="8" y="967"><tspan fill="#af98e6">#</tspan><tspan fill="#af98e6"> 46</tspan><tspan fill="#af98e6">|</tspan></text><text x="64" y="967"><tspan fill="#e3cf65">Backend:  </tspan><tspan fill="#dcd7ba">Node, .NET, Rails, Flask, Laravel, FastAPI, Python, Ruby, C#, PHP</tspan></text><text class="gutter" x="8" y="988"><tspan fill="#51c7da">#</tspan><tspan fill="#51c7da"> 47</tspan><tspan fill="#51c7da">|</tspan></text><text x="64" y="988"><tspan fill="#e3cf65">Data+AI:  </tspan><tspan fill="#dcd7ba">MySQL, PostgreSQL, MongoDB, BigQuery, Azure, GCP, Docker, Flink, LangChain</tspan></text><text class="gutter" x="8" y="1009"><tspan fill="#76c5a4">#</tspan><tspan fill="#76c5a4"> 48</tspan><tspan fill="#76c5a4">|</tspan></text><text x="64" y="1009"><tspan fill="#e3cf65">Open to:  </tspan><tspan fill="#dcd7ba">Internships, Feedback, Project Conversations</tspan></text><text class="gutter" x="8" y="1030"><tspan fill="#e3cf65">#</tspan><tspan fill="#e3cf65"> 49</tspan><tspan fill="#e3cf65">|</tspan></text><text class="gutter" x="8" y="1051"><tspan fill="#fdad5d">#</tspan><tspan fill="#fdad5d"> 50</tspan><tspan fill="#fdad5d">|</tspan></text><text x="64" y="1051"><tspan fill="#76c5a4">@</tspan><tspan fill="#51c7da">repos/tobias-livadariu</tspan> <tspan fill="#5e6173">|</tspan> <tspan fill="#e3cf65">main</tspan> <tspan fill="#fdad5d">m</tspan><tspan fill="#af98e6">u</tspan></text><text class="gutter" x="8" y="1072"><tspan fill="#fb7da7">#</tspan><tspan fill="#fb7da7"> 51</tspan><tspan fill="#fb7da7">|</tspan></text><text x="64" y="1072"><tspan fill="#727169">% </tspan><tspan fill="#dcd7ba">profile-metrics --ascii --public</tspan></text><text class="gutter" x="8" y="1093"><tspan fill="#af98e6">#</tspan><tspan fill="#af98e6"> 52</tspan><tspan fill="#af98e6">|</tspan></text><text x="64" y="1093"><tspan fill="#727169">&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;</tspan><tspan fill="#727169"> # </tspan><tspan fill="#76c5a4">LANGUA</tspan><tspan fill="#e3cf65">G</tspan><tspan fill="#fdad5d">E</tspan><tspan fill="#fb7da7">S</tspan><tspan fill="#727169"> # </tspan><tspan fill="#727169">&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;</tspan></text><text class="gutter" x="8" y="1114"><tspan fill="#51c7da">#</tspan><tspan fill="#51c7da"> 53</tspan><tspan fill="#51c7da">|</tspan></text><text x="64" y="1114"><tspan fill="#727169">[</tspan><tspan fill="#76c5a4">####################################################</tspan><tspan fill="#e3cf65">###########</tspan><tspan fill="#fdad5d">#######</tspan><tspan fill="#fb7da7">#####</tspan><tspan fill="#af98e6">####</tspan><tspan fill="#51c7da">####</tspan><tspan fill="#727169">]</tspan></text><text class="gutter" x="8" y="1135"><tspan fill="#76c5a4">#</tspan><tspan fill="#76c5a4"> 54</tspan><tspan fill="#76c5a4">|</tspan></text><text x="64" y="1135"><tspan fill="#76c5a4">TypeScript               </tspan><tspan fill="#727169">[</tspan><tspan fill="#76c5a4">#############################</tspan><tspan fill="#727169">------------------</tspan><tspan fill="#727169">]</tspan> <tspan fill="#76c5a4">62.6</tspan><tspan fill="#727169">%</tspan>     </text><text class="gutter" x="8" y="1156"><tspan fill="#e3cf65">#</tspan><tspan fill="#e3cf65"> 55</tspan><tspan fill="#e3cf65">|</tspan></text><text x="64" y="1156"><tspan fill="#e3cf65">Python                   </tspan><tspan fill="#727169">[</tspan><tspan fill="#e3cf65">######</tspan><tspan fill="#727169">-----------------------------------------</tspan><tspan fill="#727169">]</tspan> <tspan fill="#e3cf65">13.5</tspan><tspan fill="#727169">%</tspan>     </text><text class="gutter" x="8" y="1177"><tspan fill="#fdad5d">#</tspan><tspan fill="#fdad5d"> 56</tspan><tspan fill="#fdad5d">|</tspan></text><text x="64" y="1177"><tspan fill="#fdad5d">CSS                      </tspan><tspan fill="#727169">[</tspan><tspan fill="#fdad5d">####</tspan><tspan fill="#727169">-------------------------------------------</tspan><tspan fill="#727169">]</tspan> <tspan fill="#fdad5d"> 8.5</tspan><tspan fill="#727169">%</tspan>     </text><text class="gutter" x="8" y="1198"><tspan fill="#fb7da7">#</tspan><tspan fill="#fb7da7"> 57</tspan><tspan fill="#fb7da7">|</tspan></text><text x="64" y="1198"><tspan fill="#fb7da7">HTML                     </tspan><tspan fill="#727169">[</tspan><tspan fill="#fb7da7">###</tspan><tspan fill="#727169">--------------------------------------------</tspan><tspan fill="#727169">]</tspan> <tspan fill="#fb7da7"> 5.7</tspan><tspan fill="#727169">%</tspan>     </text><text class="gutter" x="8" y="1219"><tspan fill="#af98e6">#</tspan><tspan fill="#af98e6"> 58</tspan><tspan fill="#af98e6">|</tspan></text><text x="64" y="1219"><tspan fill="#af98e6">C                        </tspan><tspan fill="#727169">[</tspan><tspan fill="#af98e6">##</tspan><tspan fill="#727169">---------------------------------------------</tspan><tspan fill="#727169">]</tspan> <tspan fill="#af98e6"> 4.7</tspan><tspan fill="#727169">%</tspan>     </text><text class="gutter" x="8" y="1240"><tspan fill="#51c7da">#</tspan><tspan fill="#51c7da"> 59</tspan><tspan fill="#51c7da">|</tspan></text><text x="64" y="1240"><tspan fill="#51c7da">JavaScript               </tspan><tspan fill="#727169">[</tspan><tspan fill="#51c7da">##</tspan><tspan fill="#727169">---------------------------------------------</tspan><tspan fill="#727169">]</tspan> <tspan fill="#51c7da"> 4.5</tspan><tspan fill="#727169">%</tspan>     </text><text class="gutter" x="8" y="1261"><tspan fill="#76c5a4">#</tspan><tspan fill="#76c5a4"> 60</tspan><tspan fill="#76c5a4">|</tspan></text><text x="64" y="1261"><tspan fill="#76c5a4">Other                    </tspan><tspan fill="#727169">[</tspan><tspan fill="#76c5a4">#</tspan><tspan fill="#727169">----------------------------------------------</tspan><tspan fill="#727169">]</tspan> <tspan fill="#76c5a4"> 0.6</tspan><tspan fill="#727169">%</tspan>     </text><text class="gutter" x="8" y="1282"><tspan fill="#e3cf65">#</tspan><tspan fill="#e3cf65"> 61</tspan><tspan fill="#e3cf65">|</tspan></text><text x="64" y="1282"><tspan fill="#727169">=-#-=|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|-|=-#-=</tspan></text><text class="gutter" x="8" y="1303"><tspan fill="#fdad5d">#</tspan><tspan fill="#fdad5d"> 62</tspan><tspan fill="#fdad5d">|</tspan></text><text x="64" y="1303"><tspan fill="#727169">&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;</tspan><tspan fill="#727169"> @ </tspan><tspan fill="#af98e6">MONTH</tspan><tspan fill="#51c7da">LY-C</tspan><tspan fill="#76c5a4">OM</tspan><tspan fill="#e3cf65">MI</tspan><tspan fill="#fdad5d">T</tspan><tspan fill="#fb7da7">S</tspan><tspan fill="#727169"> @ </tspan><tspan fill="#727169">&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;&gt;&lt;</tspan></text><text class="gutter" x="8" y="1324"><tspan fill="#fb7da7">#</tspan><tspan fill="#fb7da7"> 63</tspan><tspan fill="#fb7da7">|</tspan></text><text x="64" y="1324"><tspan fill="#727169">[</tspan><tspan fill="#af98e6">@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@</tspan><tspan fill="#51c7da">@@@@@@@@@@@@@@@@@@@@@</tspan><tspan fill="#76c5a4">@@@@@@@@@@@@@</tspan><tspan fill="#e3cf65">@@@@@@@@@@</tspan><tspan fill="#fdad5d">@@@@</tspan><tspan fill="#fb7da7">@@@@</tspan><tspan fill="#727169">]</tspan></text><text class="gutter" x="8" y="1345"><tspan fill="#af98e6">#</tspan><tspan fill="#af98e6"> 64</tspan><tspan fill="#af98e6">|</tspan></text><text x="64" y="1345"><tspan fill="#727169">{</tspan><tspan fill="#af98e6">PRIVATE</tspan><tspan fill="#727169">}</tspan>                <tspan fill="#727169">[</tspan><tspan fill="#af98e6">@@@@@@@@@@@@@@@@@@</tspan><tspan fill="#727169">-----------------------------</tspan><tspan fill="#727169">]</tspan> <tspan fill="#af98e6">37.5</tspan><tspan fill="#727169">%</tspan><tspan fill="#727169"> | </tspan><tspan fill="#af98e6">15</tspan></text><text class="gutter" x="8" y="1366"><tspan fill="#51c7da">#</tspan><tspan fill="#51c7da"> 65</tspan><tspan fill="#51c7da">|</tspan></text><text x="64" y="1366"><tspan fill="#51c7da">tobias-livadariu         </tspan><tspan fill="#727169">[</tspan><tspan fill="#51c7da">@@@@@@@@@@@@</tspan><tspan fill="#727169">-----------------------------------</tspan><tspan fill="#727169">]</tspan> <tspan fill="#51c7da">25.0</tspan><tspan fill="#727169">%</tspan><tspan fill="#727169"> | </tspan><tspan fill="#51c7da">10</tspan></text><text class="gutter" x="8" y="1387"><tspan fill="#76c5a4">#</tspan><tspan fill="#76c5a4"> 66</tspan><tspan fill="#76c5a4">|</tspan></text><text x="64" y="1387"><tspan fill="#76c5a4">cs50ai                   </tspan><tspan fill="#727169">[</tspan><tspan fill="#76c5a4">@@@@@@@</tspan><tspan fill="#727169">----------------------------------------</tspan><tspan fill="#727169">]</tspan> <tspan fill="#76c5a4">15.0</tspan><tspan fill="#727169">%</tspan><tspan fill="#727169"> | </tspan><tspan fill="#76c5a4"> 6</tspan></text><text class="gutter" x="8" y="1408"><tspan fill="#e3cf65">#</tspan><tspan fill="#e3cf65"> 67</tspan><tspan fill="#e3cf65">|</tspan></text><text x="64" y="1408"><tspan fill="#e3cf65">portfolio-website        </tspan><tspan fill="#727169">[</tspan><tspan fill="#e3cf65">@@@@@@</tspan><tspan fill="#727169">-----------------------------------------</tspan><tspan fill="#727169">]</tspan> <tspan fill="#e3cf65">12.5</tspan><tspan fill="#727169">%</tspan><tspan fill="#727169"> | </tspan><tspan fill="#e3cf65"> 5</tspan></text><text class="gutter" x="8" y="1429"><tspan fill="#fdad5d">#</tspan><tspan fill="#fdad5d"> 68</tspan><tspan fill="#fdad5d">|</tspan></text><text x="64" y="1429"><tspan fill="#fdad5d">verkada-prep             </tspan><tspan fill="#727169">[</tspan><tspan fill="#fdad5d">@@</tspan><tspan fill="#727169">---------------------------------------------</tspan><tspan fill="#727169">]</tspan> <tspan fill="#fdad5d"> 5.0</tspan><tspan fill="#727169">%</tspan><tspan fill="#727169"> | </tspan><tspan fill="#fdad5d"> 2</tspan></text><text class="gutter" x="8" y="1450"><tspan fill="#fb7da7">#</tspan><tspan fill="#fb7da7"> 69</tspan><tspan fill="#fb7da7">|</tspan></text><text x="64" y="1450"><tspan fill="#fb7da7">learning-game-dev        </tspan><tspan fill="#727169">[</tspan><tspan fill="#fb7da7">@@</tspan><tspan fill="#727169">---------------------------------------------</tspan><tspan fill="#727169">]</tspan> <tspan fill="#fb7da7"> 5.0</tspan><tspan fill="#727169">%</tspan><tspan fill="#727169"> | </tspan><tspan fill="#fb7da7"> 2</tspan></text><text class="gutter" x="8" y="1471"><tspan fill="#af98e6">#</tspan><tspan fill="#af98e6"> 70</tspan><tspan fill="#af98e6">|</tspan></text><text class="gutter" x="8" y="1492"><tspan fill="#51c7da">#</tspan><tspan fill="#51c7da"> 71</tspan><tspan fill="#51c7da">|</tspan></text><text x="64" y="1492"><tspan fill="#727169">updated: </tspan><tspan fill="#a6a69c">2026-12-29</tspan></text></g>
 <defs>
   <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="-84" x2="0" y2="0">
@@ -2158,12 +2163,12 @@ svg {
     </g>
   </mask>
 </defs>
-<g class="intro" opacity="0">
+<g class="gate"><g class="intro" opacity="0">
   <g mask="url(#ink)" style="mix-blend-mode:screen">
     <rect width="752" height="1512" fill="url(#tint)" mask="url(#shine)"/>
   </g>
   <g transform="skewY(-14)">
     <rect class="sweep" y="-84" width="752" height="1994" fill="url(#shade)"/>
   </g>
-</g>
+</g></g>
 </svg>

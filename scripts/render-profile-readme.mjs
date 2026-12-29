@@ -911,11 +911,11 @@ const SHIMMER_MS = 420;
 
 function frameCss(frameCount, distance, revealMs) {
   const turnMs = frameCount * FRAME_MS;
-  // Chrome rewinds keyframes on a page clone, but a running transition
-  // keeps its progress. Arm a countdown once the profile has been shown.
-  // On departure it starts with the sweep, with a few frames of slack.
-  // On return only the sweep restarts, so it leads the countdown again.
-  const exitClockMs = revealMs + 60;
+  // A clone rewinds Chrome's keyframes, but a running transition keeps
+  // its progress. Compare them for just three frames. The child holds
+  // that choice for the rest of the sweep unless a new rewind cancels it.
+  const armMs = 3 * FRAME_MS;
+  const exitClockMs = armMs + 60;
   // Give adjacent frames the same boundary on a common clock. With separate
   // delays, browser rounding can leave two frames visible at the handoff.
   const turns = Array.from({ length: frameCount }, (_, i) => {
@@ -932,17 +932,22 @@ function frameCss(frameCount, distance, revealMs) {
 .island-frame + .island-frame { --rows: none }
 .surface > *, .sketch > * { display: var(--rows, inline) }
 @media (prefers-reduced-motion: no-preference) {
-  @property --wave-left { syntax: "&lt;number&gt;"; inherits: false; initial-value: 0 }
-  @property --exit-left { syntax: "&lt;number&gt;"; inherits: false; initial-value: 0 }
-  svg { --armed: 0; --exit-duration: ${exitClockMs}ms; animation: arm ${revealMs}ms step-end forwards }
+  @property --wave-left { syntax: "&lt;number&gt;"; inherits: true; initial-value: 0 }
+  @property --exit-left { syntax: "&lt;number&gt;"; inherits: true; initial-value: 0 }
+  svg { --armed: 0; --exit-duration: ${exitClockMs}ms; animation: arm ${armMs}ms step-end forwards }
   @keyframes arm { to { --armed: ${exitClockMs}; --exit-duration: 0ms } }
-  @keyframes countdown { from { --wave-left: ${revealMs} } to { --wave-left: 1 } }
-  .intro, .departure {
+  @keyframes countdown {
+    from { --wave-left: ${armMs}; --hold-choice: none }
+    to { --wave-left: 1; --hold-choice: none }
+  }
+  .gate {
+    --hold-choice: opacity ${revealMs - armMs}ms step-end;
     --wave-left: 0;
     --exit-left: var(--armed);
     transition: --exit-left var(--exit-duration) linear;
-    animation: countdown ${revealMs}ms linear;
+    animation: countdown ${armMs}ms linear;
   }
+  .intro, .departure { transition: var(--hold-choice, none) }
   .intro { opacity: calc(var(--wave-left) - var(--exit-left)) }
   .departure { opacity: calc(1 + var(--exit-left) - var(--wave-left)) }
   .sweep { animation: sweep ${revealMs}ms linear forwards }
@@ -1034,14 +1039,14 @@ function renderSweep(width, height, distance, artX) {
     </g>
   </mask>
 </defs>
-<g class="intro" opacity="0">
+<g class="gate"><g class="intro" opacity="0">
   <g mask="url(#ink)" style="mix-blend-mode:screen">
     <rect width="${width}" height="${height}" fill="url(#tint)" mask="url(#shine)"/>
   </g>
   <g transform="skewY(-${SWEEP_ANGLE})">
     <rect class="sweep" y="-${FADE_DEPTH}" width="${width}" height="${distance + FADE_DEPTH}" fill="url(#shade)"/>
   </g>
-</g>`;
+</g></g>`;
 }
 
 // The mask moves continuously while the globe rotates in steps. Only
@@ -1070,10 +1075,10 @@ function renderSketch(frame, travel, x, firstRowY) {
   }
 
   if (!rows.length) return "";
-  return `<g class="intro sketch" opacity="0" fill="${PALETTE.cyan}" mask="url(#arc)">
+  return `<g class="gate"><g class="intro sketch" opacity="0" fill="${PALETTE.cyan}" mask="url(#arc)">
 <path fill="${PALETTE.bg}" d="${cover.join("")}"/>
 ${rows.join("\n")}
-</g>`;
+</g></g>`;
 }
 
 function renderAnimatedIslandFrames(frames, x, firstRowY, distance) {
@@ -1220,12 +1225,12 @@ function renderDeparture(frames, x, y) {
     <g transform="translate(${cx} ${cy})"><circle class="erosion" r="${radius}" fill="url(#edge)"/></g>
   </mask>
 </defs>
-<g class="departure" opacity="0">
+<g class="gate"><g class="departure" opacity="0">
   <g class="afterimage" opacity="0" mask="url(#dissolve)">
     <rect x="${x}" y="${y - FONT_SIZE}" width="${radius * 2}" height="${ISLAND_ROWS * LINE_HEIGHT}" fill="${PALETTE.bg}"/>
     ${renderOrion(frames, x, y)}
   </g>
-</g>`;
+</g></g>`;
 }
 
 function renderStars(frames, x, y, msPerPixel) {
@@ -1285,10 +1290,10 @@ function renderStars(frames, x, y, msPerPixel) {
 </g>`;
   }).join("\n");
   return `${sky}
-<g class="intro" opacity="0" fill="${PALETTE.cyan}" mask="url(#arc)">
+<g class="gate"><g class="intro" opacity="0" fill="${PALETTE.cyan}" mask="url(#arc)">
 <path fill="${PALETTE.bg}" d="${cover.join("")}"/>
 ${trace.join("\n")}
-</g>`;
+</g></g>`;
 }
 
 function pushLine(elements, lineNumber, y, contentSegments, x) {
