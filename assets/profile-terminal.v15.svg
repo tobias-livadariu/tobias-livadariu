@@ -25,6 +25,22 @@ svg {
 .island-frame + .island-frame { --rows: none }
 .surface > *, .sketch > * { display: var(--rows, inline) }
 @media (prefers-reduced-motion: no-preference) {
+  @property --wave-left { syntax: "&lt;number&gt;"; inherits: false; initial-value: 0 }
+  @property --exit-left { syntax: "&lt;number&gt;"; inherits: false; initial-value: 0 }
+  svg { --armed: 0; --exit-duration: 1460ms; animation: arm 1400ms step-end forwards }
+  @keyframes arm { to { --armed: 1460; --exit-duration: 0ms } }
+  @keyframes countdown { from { --wave-left: 1400 } to { --wave-left: 1 } }
+  .intro, .departure {
+    --wave-left: 0;
+    --exit-left: var(--armed);
+    transition: --exit-left var(--exit-duration) linear;
+    animation: countdown 1400ms linear;
+  }
+  .intro { opacity: calc(var(--wave-left) - var(--exit-left)) }
+  .departure { opacity: calc(1 + var(--exit-left) - var(--wave-left)) }
+  .sweep { animation: sweep 1400ms linear forwards }
+  @keyframes sweep { to { transform: translateY(1910px) } }
+
   .island-frame { animation: var(--frame) 7000ms step-end infinite }
   @keyframes f0{0%{--rows:inline}2%{--rows:none}}
   @keyframes f1{2%{--rows:inline}4%{--rows:none}}
@@ -79,9 +95,6 @@ svg {
   .globe { --hold: 210ms; animation: release 210ms step-end forwards }
   @keyframes release { to { --hold: 0ms } }
   .island-frame + .island-frame .surface > * { transition: display var(--hold) allow-discrete }
-  .intro { transition: opacity 1400ms step-end }
-  .sweep { transform: translateY(1910px); transition: transform 1400ms linear }
-  .departure { opacity: 1; transition: opacity 1400ms step-end }
   .afterimage { animation: settle 700ms ease-in-out }
   .erosion { transform: scale(1.3); animation: erode 210ms ease-out }
   .orion { animation: scatter 700ms ease-in }
@@ -89,11 +102,6 @@ svg {
   .beacon .cross { opacity: var(--cross) }
   .beacon .peak { opacity: var(--peak) }
   .beacon .rays { opacity: var(--rays) }
-  @starting-style {
-    .intro { opacity: 1 }
-    .sweep { transform: translateY(0) }
-    .departure { opacity: 0 }
-  }
   @keyframes settle {
     0%, 64% { opacity: 1 }
     100% { opacity: 0 }

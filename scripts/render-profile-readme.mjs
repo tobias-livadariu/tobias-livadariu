@@ -911,6 +911,11 @@ const SHIMMER_MS = 420;
 
 function frameCss(frameCount, distance, revealMs) {
   const turnMs = frameCount * FRAME_MS;
+  // Chrome rewinds keyframes on a page clone, but a running transition
+  // keeps its progress. Arm a countdown once the profile has been shown.
+  // On departure it starts with the sweep, with a few frames of slack.
+  // On return only the sweep restarts, so it leads the countdown again.
+  const exitClockMs = revealMs + 60;
   // Give adjacent frames the same boundary on a common clock. With separate
   // delays, browser rounding can leave two frames visible at the handoff.
   const turns = Array.from({ length: frameCount }, (_, i) => {
@@ -927,14 +932,27 @@ function frameCss(frameCount, distance, revealMs) {
 .island-frame + .island-frame { --rows: none }
 .surface > *, .sketch > * { display: var(--rows, inline) }
 @media (prefers-reduced-motion: no-preference) {
+  @property --wave-left { syntax: "&lt;number&gt;"; inherits: false; initial-value: 0 }
+  @property --exit-left { syntax: "&lt;number&gt;"; inherits: false; initial-value: 0 }
+  svg { --armed: 0; --exit-duration: ${exitClockMs}ms; animation: arm ${revealMs}ms step-end forwards }
+  @keyframes arm { to { --armed: ${exitClockMs}; --exit-duration: 0ms } }
+  @keyframes countdown { from { --wave-left: ${revealMs} } to { --wave-left: 1 } }
+  .intro, .departure {
+    --wave-left: 0;
+    --exit-left: var(--armed);
+    transition: --exit-left var(--exit-duration) linear;
+    animation: countdown ${revealMs}ms linear;
+  }
+  .intro { opacity: calc(var(--wave-left) - var(--exit-left)) }
+  .departure { opacity: calc(1 + var(--exit-left) - var(--wave-left)) }
+  .sweep { animation: sweep ${revealMs}ms linear forwards }
+  @keyframes sweep { to { transform: translateY(${distance}px) } }
+
   .island-frame { animation: var(--frame) ${turnMs}ms step-end infinite }
   ${turns.join("\n  ")}
   .globe { --hold: ${ERODE_MS}ms; animation: release ${ERODE_MS}ms step-end forwards }
   @keyframes release { to { --hold: 0ms } }
   .island-frame + .island-frame .surface > * { transition: display var(--hold) allow-discrete }
-  .intro { transition: opacity ${revealMs}ms step-end }
-  .sweep { transform: translateY(${distance}px); transition: transform ${revealMs}ms linear }
-  .departure { opacity: 1; transition: opacity ${revealMs}ms step-end }
   .afterimage { animation: settle ${EXIT_MS}ms ease-in-out }
   .erosion { transform: scale(1.3); animation: erode ${ERODE_MS}ms ease-out }
   .orion { animation: scatter ${EXIT_MS}ms ease-in }
@@ -942,11 +960,6 @@ function frameCss(frameCount, distance, revealMs) {
   .beacon .cross { opacity: var(--cross) }
   .beacon .peak { opacity: var(--peak) }
   .beacon .rays { opacity: var(--rays) }
-  @starting-style {
-    .intro { opacity: 1 }
-    .sweep { transform: translateY(0) }
-    .departure { opacity: 0 }
-  }
   @keyframes settle {
     0%, 64% { opacity: 1 }
     100% { opacity: 0 }

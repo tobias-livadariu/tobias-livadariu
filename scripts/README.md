@@ -59,12 +59,23 @@ when it has travelled `y + x * tan(14°)`. The text supplies the mask for
 a brief tint, keeping the space between characters dark. The globe and
 stars share a curved mask that clears the cyan sketch as the wave passes.
 The renderer emits sketch rows only for frames where the sweep can reach
-them. The reveal runs once and the rotation continues underneath.
+them. The rotation continues underneath the reveal.
 
-GitHub clones the page when switching profile tabs. In Chrome this can
-rewind CSS keyframes in the visible image. The dark cover and sweep use
-transitions from `@starting-style` so the clone can't bring the cover back.
-The same transition keeps the exit hidden throughout the first reveal.
+GitHub can clone the page several times during a tab switch and reuse
+the image on return. The SVG can't see the click or count navigations.
+Chrome rewinds CSS keyframes on a clone while a running transition keeps
+its progress. Two countdowns use that difference to choose the animation.
+
+- On first display, `--wave-left` counts down from 1400 to 1 over the
+  sweep and then returns to zero. Ending at 1 keeps the whole sweep visible
+  even if the browser switches between discrete values. `--exit-left`
+  starts at zero.
+- When the sweep finishes, `arm` sets `--exit-left` to 1460 immediately.
+  A rewind then starts its transition back to zero. The 60 ms margin keeps
+  it ahead of the restarted wave during the peel.
+- On a quick return, the wave restarts while the exit countdown has already
+  advanced. The wave wins again. CSS clamps the difference in milliseconds
+  to an opacity between zero and one.
 
 When Chrome rewinds the planet, a discrete `display` transition keeps
 the outgoing frame visible for 210 ms as the opening expands from Orion's
@@ -84,14 +95,17 @@ Dimmer, stationary dots and crosses fill the sky behind the globe. A third
 of them take their tint from the planet. The rest use the outer sky's blue.
 On a slow tab switch the rotating planet returns by 700 ms. The gutter
 and profile text stay visible.
-This responds to a browser rewind, so a browser that keeps playing the
-image uninterrupted also skips the exit. A fresh SVG gets its own reveal.
+This is a timing heuristic. Leaving during the first sweep can replay it.
+If the browser suspends the image or keeps playing without a rewind, it
+can skip the peel. A fresh SVG gets its own reveal.
 
 To check this in Chrome, load the README image in an `<img>`, wait for the
 reveal to finish, then run `document.body.cloneNode(true)` in DevTools.
 Chrome can suspend the copied image until the next paint. Resize the window
-if it pauses. The profile text should stay legible throughout. Reload to
-check the entrance.
+if it pauses. The profile text should stay legible throughout the peel.
+To check the return, remove the image during the peel and insert a new
+`<img>` with the same URL. Check both a quick return and one after a few
+seconds. The sweep should start at the prompt in both cases.
 
 Stars use the portfolio's seed so their positions stay fixed between renders.
 The renderer samples more points near the planet and checks the distance from
