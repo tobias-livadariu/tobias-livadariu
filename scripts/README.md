@@ -49,10 +49,10 @@ rotating immediately at 140 ms per frame. A single sweep reveals the profile
 over the first fifth of a turn (10 of 50 frames, 1.4 s).
 
 The sweep moves continuously between planet frames. Each frame sets
-`--rows` alongside its opacity so the browser can skip the text in the
-other 49 frames during paint. Keep the frame groups together and apply
-`display: none` only to their direct text children. Hiding an entire group
-can restart its sketch animation when the planet comes back around.
+`--rows` to show or hide the individual glyph rows and their backing.
+Keep the frame groups in ascending order. Hiding a whole SVG group can
+still incur text layout costs in Chrome, and hiding the sketch group can
+restart its animation when the planet comes back around.
 
 The sweep travels down from the top left. Its leading edge reaches a point
 when it has travelled `y + x * tan(14°)`. The text supplies the mask for
@@ -66,15 +66,22 @@ rewind CSS keyframes in the visible image. The dark cover and sweep use
 transitions from `@starting-style` so the clone can't bring the cover back.
 The same transition keeps the exit hidden throughout the first reveal.
 
-When Chrome rewinds the planet, an ASCII silhouette covers the reset.
-It uses the mean glyph density of each cell over a full turn, so it has
-the same light and shadow whichever frame was visible before the click.
-An expanding opening exposes Orion's belt immediately and clears the
-globe in 210 ms. The [Orion chart](https://www.astro4edu.org/media/diagrams/pdf/orion-constellation-map_en.pdf)
+When Chrome rewinds the planet, a discrete `display` transition keeps
+the outgoing frame visible for 210 ms as the opening expands from Orion's
+belt. Each frame has an opaque backing so the restarted glyphs stay hidden
+between its characters. Frame zero needs no hold because it is the first
+frame after the rewind. The one-shot `release` sets the hold to zero before
+frame one ends at 280 ms. It stays zero across ordinary seven-second turns.
+Browsers without discrete display transitions can show the restarted frame
+during the peel.
+
+The [Orion chart](https://www.astro4edu.org/media/diagrams/pdf/orion-constellation-map_en.pdf)
 is simplified to the hourglass, head and sword on the Iosevka grid.
-Each star samples its colour from the planet cell above it, averaged
+Each main star samples its colour from the planet cell above it, averaged
 over all 50 frames. The brightest stars have longer rays. Staggered glyph
 changes make the stars shimmer while visible and stop after the exit.
+Dimmer, stationary dots and crosses fill the sky behind the globe. A third
+of them take their tint from the planet. The rest use the outer sky's blue.
 On a slow tab switch the rotating planet returns by 700 ms. The gutter
 and profile text stay visible.
 This responds to a browser rewind, so a browser that keeps playing the

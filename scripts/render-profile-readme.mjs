@@ -916,18 +916,22 @@ function frameCss(frameCount, distance, revealMs) {
   const turns = Array.from({ length: frameCount }, (_, i) => {
     const start = (100 * i) / frameCount;
     const end = (100 * (i + 1)) / frameCount;
-    return `@keyframes f${i}{${start}%{opacity:1;--rows:inline}${end}%{opacity:0;--rows:none}}`;
+    return `@keyframes f${i}{${start}%{--rows:inline}${end}%{--rows:none}}`;
   });
-  // Skip the inactive glyphs during paint. Keep the sketch groups on the
-  // timeline so their one-shot reveal can't restart on the next rotation.
-  // Chrome rewinds keyframes when GitHub clones the page. The entrance and
-  // the gate on the exit transition only once, when the SVG first renders.
+  // Hide the rows themselves. Chrome still lays out text inside a hidden
+  // SVG group, and hiding a sketch group can restart its entrance.
+  // On a Chrome rewind, the display transition holds the outgoing rows
+  // above frame zero. The delay expires before the second frame ends,
+  // and doesn't repeat when a normal rotation wraps around.
   return `
 .island-frame + .island-frame { --rows: none }
-.island-frame > text { display: var(--rows, inline) }
+.surface > *, .sketch > * { display: var(--rows, inline) }
 @media (prefers-reduced-motion: no-preference) {
   .island-frame { animation: var(--frame) ${turnMs}ms step-end infinite }
   ${turns.join("\n  ")}
+  .globe { --hold: ${ERODE_MS}ms; animation: release ${ERODE_MS}ms step-end forwards }
+  @keyframes release { to { --hold: 0ms } }
+  .island-frame + .island-frame .surface > * { transition: display var(--hold) allow-discrete }
   .intro { transition: opacity ${revealMs}ms step-end }
   .sweep { transform: translateY(${distance}px); transition: transform ${revealMs}ms linear }
   .departure { opacity: 1; transition: opacity ${revealMs}ms step-end }
@@ -952,7 +956,7 @@ function frameCss(frameCount, distance, revealMs) {
     80%, 100% { opacity: 0 }
   }
   @keyframes erode {
-    from { transform: scale(.27) }
+    from { transform: scale(.15) }
   }
   @keyframes shimmer {
     0%, 100% { --cross: 1; --peak: 0; --rays: 0 }
@@ -1062,18 +1066,24 @@ ${rows.join("\n")}
 function renderAnimatedIslandFrames(frames, x, firstRowY, distance) {
   const revealFrames = frames.length * REVEAL_TURNS;
   const advance = distance / revealFrames;
-  return frames.map((frame, index) => {
+  // The backing keeps the restarted animation from showing between glyphs.
+  const backing = `<rect x="${x}" y="${firstRowY - FONT_SIZE}" width="${ISLAND_COLS * CHAR_WIDTH}" height="${ISLAND_ROWS * LINE_HEIGHT}" fill="${PALETTE.bg}"/>`;
+  const surfaces = frames.map((frame, index) => {
     const rows = frame.map((segments, row) =>
       textElement({ x, y: firstRowY + row * LINE_HEIGHT, segments }),
     );
-    if (index < revealFrames) {
-      const travel = { start: index * advance, end: (index + 1) * advance };
-      rows.push(renderSketch(frame, travel, x, firstRowY));
-    }
-    return `<g class="island-frame" opacity="${index === 0 ? 1 : 0}" style="--frame:f${index}">
+    const travel = { start: index * advance, end: (index + 1) * advance };
+    const sketch = index < revealFrames ? renderSketch(frame, travel, x, firstRowY) : "";
+    return `<g class="island-frame" style="--frame:f${index}">
+<g class="surface">
+${backing}
 ${rows.join("\n")}
+</g>${sketch}
 </g>`;
-  }).join("\n");
+  });
+  return `<g class="globe">
+${surfaces.join("\n")}
+</g>`;
 }
 
 // Reserve the widest silhouette seen at each latitude over a full turn.
@@ -1160,65 +1170,47 @@ function renderOrion(frames, x, y) {
 ${rays}
 </g>`;
   });
+  // Leave the belt, sword and dotted outline clear. Faint points between
+  // them and the limb continue the sky outside the globe.
+  const field = [
+    [-11, -12], [12, -11], [-22, -9], [18, -7, "+"], [-6, -6], [-26, -5],
+    [26, -5], [-16, -3], [14, -3], [-29, 0], [21, 0], [-10, 2],
+    [30, 2], [-21, 4, "+"], [17, 5], [-14, 6], [25, 7], [-23, 8],
+    [-1, 11], [-12, 12], [9, 13],
+  ].map(([col, row, glyph = "."], i) => {
+    const tinted = i % 3 === 0;
+    const fill = tinted ? starColor(frames, cx + col, cy + row) : PALETTE.fadedBlue;
+    const baseline = row * LINE_HEIGHT - (glyph === "." ? 4 : 0);
+    return `<text x="${col * CHAR_WIDTH}" y="${baseline}" fill="${fill}" opacity="${tinted ? .55 : .85}">${glyph}</text>`;
+  });
   const sword = [3, 4, 5].map((row) =>
     `<text x="8" y="${row * LINE_HEIGHT - (row === 4 ? 0 : 4)}" fill="${starColor(frames, cx + 1, cy + row)}">${row === 4 ? "+" : "."}</text>`,
   );
   return `<g class="orion" transform="translate(${x + cx * CHAR_WIDTH} ${y + cy * LINE_HEIGHT})">
+${field.join("")}
 <g fill="${PALETTE.fadedBlue}">${links.join("")}</g>
 ${nodes.join("\n")}
 ${sword.join("\n")}
 </g>`;
 }
 
-// The browser has already rewound the globe when we get the first exit
-// frame. Average a turn so the departing silhouette has no longitude.
 function renderDeparture(frames, x, y) {
-  const { ramp } = STATIC_ASCII_PROFILES.modalHeaderPlanet.quantization;
   const radius = ISLAND_COLS * CHAR_WIDTH / 2;
   const cx = x + radius;
-  const middleRow = (ISLAND_ROWS - 1) / 2;
-  const cy = y + middleRow * LINE_HEIGHT - Math.round(FONT_SIZE / 3);
-  const random = seededRandom(48017);
-  const body = [];
-  const backdrop = `<rect x="${x}" y="${y - FONT_SIZE}" width="${radius * 2}" height="${ISLAND_ROWS * LINE_HEIGHT}" fill="${PALETTE.bg}"/>`;
-  for (const [row, { left, right }] of islandEdges(frames).entries()) {
-    const lines = frames.map((frame) => rowText(frame[row]));
-    const baseline = y + row * LINE_HEIGHT;
-    const sx = x + left * CHAR_WIDTH;
-    let surface = "";
-    for (let col = left; col <= right; col++) {
-      const sum = lines.reduce((total, line) => {
-        const rank = ramp.indexOf(line[col]);
-        return total + (rank < 0 ? 7 : rank);
-      }, 0);
-      const tone = sum / (frames.length * (ramp.length - 1));
-      const level = Math.round((ramp.length - 1) * tone + 2 * (random() - .5));
-      surface += ramp[Math.max(1, Math.min(ramp.length - 1, level))];
-    }
-    body.push(`<text x="${sx}" y="${baseline}">${escapeXml(surface)}</text>`);
-  }
+  const cy = y + (ISLAND_ROWS - 1) / 2 * LINE_HEIGHT - Math.round(FONT_SIZE / 3);
   return `<defs>
-  <radialGradient id="light" gradientUnits="userSpaceOnUse" cx="${cx + radius * .32}" cy="${cy - radius * .36}" r="${radius * 1.3}">
-    <stop stop-color="#9cf4d5"/>
-    <stop offset=".38" stop-color="${PALETTE.mint}"/>
-    <stop offset=".60" stop-color="${PALETTE.cyan}"/>
-    <stop offset=".86" stop-color="${PALETTE.fadedBlue}"/>
-    <stop offset="1" stop-color="#293a52"/>
-  </radialGradient>
   <radialGradient id="edge">
-    <stop offset=".82"/>
-    <stop offset="1" stop-opacity="0"/>
+    <stop offset=".82" stop-color="white"/>
+    <stop offset="1" stop-color="white" stop-opacity="0"/>
   </radialGradient>
   <mask id="dissolve" maskUnits="userSpaceOnUse" x="${x}" y="${y - LINE_HEIGHT}" width="${radius * 2}" height="${(ISLAND_ROWS + 1) * LINE_HEIGHT}">
-    <rect width="100%" height="100%" fill="white"/>
     <g transform="translate(${cx} ${cy})"><circle class="erosion" r="${radius}" fill="url(#edge)"/></g>
   </mask>
 </defs>
 <g class="departure" opacity="0">
-  <g class="afterimage" opacity="0" fill="url(#light)">
-    ${backdrop}
+  <g class="afterimage" opacity="0" mask="url(#dissolve)">
+    <rect x="${x}" y="${y - FONT_SIZE}" width="${radius * 2}" height="${ISLAND_ROWS * LINE_HEIGHT}" fill="${PALETTE.bg}"/>
     ${renderOrion(frames, x, y)}
-    <g mask="url(#dissolve)">${backdrop}${body.join("\n")}</g>
   </g>
 </g>`;
 }
